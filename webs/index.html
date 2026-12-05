@@ -20,6 +20,22 @@
     .category summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
     .category summary h2 { display: inline; margin: 0; }
     .category[open] > .grid { margin-top: .75rem; }
+    .web-search { margin: 0 0 1.25rem; }
+    .web-search label { display: block; font-weight: 650; margin-bottom: .45rem; }
+    .web-search input {
+      width: min(100%, 32rem);
+      min-height: 2.75rem;
+      padding: .6rem .8rem;
+      border: 1px solid var(--border);
+      border-radius: .65rem;
+      background: #191b2b;
+      color: inherit;
+      font: inherit;
+    }
+    .web-search input::placeholder { color: var(--muted); }
+    .web-search input:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    #web-search-status { margin: .45rem 0 0; color: var(--muted); }
+    #web-search-status:empty { margin: 0; }
   </style>
 </head>
 <body>
@@ -34,6 +50,11 @@
     <div class="hero">
       <h1>Webs de Kazus</h1>
       <p>Aplicaciones web reunidas en un solo sitio.</p>
+    </div>
+    <div class="web-search" role="search" aria-label="Índice de webs" hidden>
+      <label for="web-search">Buscar una web</label>
+      <input id="web-search" type="search" placeholder="Japonés, DiagramaDB, Moonlight…" autocomplete="off">
+      <p id="web-search-status" role="status"></p>
     </div>
     <details class="category" open>
       <summary><h2>Proyectos destacados</h2></summary>
@@ -137,6 +158,66 @@
       </ul>
     </details>
   </main>
+  <script>
+    (() => {
+      const search = document.querySelector('#web-search');
+      const status = document.querySelector('#web-search-status');
+      const normalize = value => value.normalize('NFD')
+        .replace(/\p{M}/gu, '').toLocaleLowerCase('es');
+      const categories = [...document.querySelectorAll('details.category')].map(section => ({
+        section,
+        rows: [...section.querySelectorAll(':scope > .grid > li')].map(row => ({
+          row,
+          text: normalize(section.querySelector('summary').textContent + ' ' +
+            [...row.querySelector('.details').children].map(part => part.textContent).join(' '))
+        }))
+      }));
+      let previousOpen = null;
+
+      function filter() {
+        const query = normalize(search.value).trim();
+        if (!query) {
+          if (previousOpen) {
+            categories.forEach(({section, rows}, index) => {
+              section.hidden = false;
+              section.open = previousOpen[index];
+              rows.forEach(({row}) => { row.hidden = false; });
+            });
+            previousOpen = null;
+          }
+          status.textContent = '';
+          return;
+        }
+
+        if (!previousOpen) previousOpen = categories.map(({section}) => section.open);
+        const terms = query.split(/\s+/);
+        let total = 0;
+        categories.forEach(({section, rows}) => {
+          let matches = 0;
+          rows.forEach(({row, text}) => {
+            row.hidden = !terms.every(term => text.includes(term));
+            if (!row.hidden) matches++;
+          });
+          section.hidden = matches === 0;
+          if (matches) section.open = true;
+          total += matches;
+        });
+        status.textContent = total === 0 ? 'No se encontraron webs.' :
+          total === 1 ? '1 web encontrada.' : total + ' webs encontradas.';
+      }
+
+      search.addEventListener('input', filter);
+      search.addEventListener('search', filter);
+      search.addEventListener('keydown', event => {
+        if (event.key !== 'Escape' || !search.value) return;
+        event.preventDefault();
+        search.value = '';
+        filter();
+      });
+      document.querySelector('.web-search').hidden = false;
+      filter();
+    })();
+  </script>
   <footer>© Kazus Suzak</footer>
 </body>
 </html>
