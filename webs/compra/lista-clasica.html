@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://www.gstatic.com/firebasejs/13.4.0/; style-src 'self'; img-src 'self'; connect-src https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; base-uri 'none'; form-action 'none'; object-src 'none'">
+    <meta name="referrer" content="no-referrer">
+    <title>Asistente de compras</title>
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="./styles.css?v=2">
+    <script type="module" src="./app.js"></script>
+</head>
+<body>
+    <header class="top shell">
+        <a href="../" class="brand"><img src="./favicon.svg" width="32" height="32" alt=""> Asistente de compras</a>
+        <div class="account">
+            <span id="account-email" hidden></span>
+            <button id="login" type="button">Iniciar sesión</button>
+            <button id="logout" type="button" hidden>Cerrar sesión</button>
+        </div>
+    </header>
+    <main class="shell">
+        <section class="hero">
+            <div class="hero-copy">
+                <h1>Planifica <em>tu compra.</em></h1>
+                <p>Elige qué vas a preparar y lleva al súper una lista ordenada por temperatura.</p>
+            </div>
+            <div class="hero-art" aria-hidden="true">
+                <div class="receipt"><i></i><i></i><i></i></div>
+            </div>
+        </section>
+        <p class="status"><a href="./">Ir al recetario y la despensa</a></p>
+        <p id="status" class="status" role="status"></p>
+        <section id="menu">
+            <section id="personal">
+                <div class="section-head">
+                    <h2 id="meals-title" tabindex="-1">Mis comidas</h2>
+                    <div class="card-actions">
+                        <button id="apply-template" type="button">Aplicar plantilla</button>
+                        <button id="add-category" type="button" hidden>Nueva categoría</button>
+                        <button id="add-meal" class="primary" type="button" hidden>Nueva comida</button>
+                    </div>
+                </div>
+                <p id="personal-message"></p>
+                <button id="retry" type="button" hidden>Reintentar</button>
+                <div id="personal-meals"></div>
+            </section>
+            <div id="shopping-actions" class="action-bar" hidden>
+                <span id="selection-count" aria-live="polite">0 productos seleccionados</span>
+                <button id="generate" class="primary" type="button" disabled>Ver lista de la compra</button>
+            </div>
+        </section>
+        <section id="results" hidden>
+            <button id="back" type="button">Volver a las comidas</button>
+            <h2 id="results-title" tabindex="-1">Lista de la compra</h2>
+            <p id="progress" aria-live="polite"></p>
+            <div id="shopping" class="grid"></div>
+        </section>
+    </main>
+
+    <dialog id="auth-dialog" aria-labelledby="auth-title">
+        <form id="auth-form">
+            <div class="section-head">
+                <h2 id="auth-title">Tu cuenta</h2>
+                <button type="button" class="close" data-close aria-label="Cerrar">×</button>
+            </div>
+            <p id="auth-description">Entra para guardar y editar tus propias comidas.</p>
+            <fieldset id="auth-fields">
+                <label>Correo electrónico<input id="email" name="email" type="email" maxlength="254" autocomplete="email" required></label>
+                <label>Contraseña<input id="password" name="password" type="password" autocomplete="current-password" maxlength="128" required></label>
+                <button id="auth-submit" class="primary" type="submit">Entrar</button>
+                <button id="auth-mode" type="button">Crear una cuenta</button>
+            </fieldset>
+            <p id="auth-message" class="status" role="status"></p>
+        </form>
+    </dialog>
+
+    <dialog id="meal-dialog" aria-labelledby="meal-title">
+        <form id="meal-form">
+            <div class="section-head">
+                <h2 id="meal-title">Nueva comida</h2>
+                <button type="button" class="close" data-close aria-label="Cerrar">×</button>
+            </div>
+            <fieldset id="meal-fields">
+                <label>Nombre<input id="meal-name" name="name" maxlength="80" required placeholder="Ej. Tortilla de patatas"></label>
+                <label>Categoría<select id="meal-category" name="category"></select></label>
+                <h3>Ingredientes</h3>
+                <div id="ingredient-fields"></div>
+                <button id="add-ingredient" type="button">Añadir ingrediente</button>
+                <button class="primary" type="submit">Guardar comida</button>
+            </fieldset>
+            <p id="meal-message" class="status" role="status"></p>
+        </form>
+    </dialog>
+
+    <dialog id="category-dialog" aria-labelledby="category-title">
+        <form id="category-form">
+            <div class="section-head">
+                <h2 id="category-title">Nueva categoría</h2>
+                <button type="button" class="close" data-close aria-label="Cerrar">×</button>
+            </div>
+            <fieldset id="category-fields">
+                <label>Nombre de la categoría<input id="category-name" maxlength="80" required></label>
+                <button class="primary" type="submit">Guardar categoría</button>
+            </fieldset>
+            <p id="category-message" class="status" role="status"></p>
+        </form>
+    </dialog>
+
+    <dialog id="delete-dialog" aria-labelledby="delete-title">
+        <form id="delete-form">
+            <div class="section-head">
+                <h2 id="delete-title">Eliminar comida</h2>
+                <button type="button" class="close" data-close aria-label="Cerrar">×</button>
+            </div>
+            <p id="delete-description"></p>
+            <button id="delete-confirm" class="danger" type="submit">Eliminar comida</button>
+            <p id="delete-message" class="status" role="status"></p>
+        </form>
+    </dialog>
+</body>
+</html>

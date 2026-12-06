@@ -1,121 +1,66 @@
 <!doctype html>
 <html lang="es">
 <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://www.gstatic.com/firebasejs/13.4.0/; style-src 'self'; img-src 'self'; connect-src https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; base-uri 'none'; form-action 'none'; object-src 'none'">
-    <meta name="referrer" content="no-referrer">
-    <title>Asistente de compras</title>
-    <link rel="icon" href="./favicon.svg" type="image/svg+xml">
-    <link rel="stylesheet" href="./styles.css?v=2">
-    <script type="module" src="./app.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://www.gstatic.com/firebasejs/13.4.0/; style-src 'self'; img-src 'self'; connect-src https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Asistente de compras · Recetas, despensa y compra</title>
+<link rel="icon" href="./favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="./styles.css?v=2">
+<link rel="stylesheet" href="./cocina.css?v=1">
+<script type="module" src="./cocina.js?v=1"></script>
 </head>
 <body>
-    <header class="top shell">
-        <a href="../" class="brand"><img src="./favicon.svg" width="32" height="32" alt=""> Asistente de compras</a>
-        <div class="account">
-            <span id="account-email" hidden></span>
-            <button id="login" type="button">Iniciar sesión</button>
-            <button id="logout" type="button" hidden>Cerrar sesión</button>
-        </div>
-    </header>
-    <main class="shell">
-        <section class="hero">
-            <div class="hero-copy">
-                <h1>Planifica <em>tu compra.</em></h1>
-                <p>Elige qué vas a preparar y lleva al súper una lista ordenada por temperatura.</p>
-            </div>
-            <div class="hero-art" aria-hidden="true">
-                <div class="receipt"><i></i><i></i><i></i></div>
-            </div>
-        </section>
-        <p id="status" class="status" role="status"></p>
-        <section id="menu">
-            <section id="personal">
-                <div class="section-head">
-                    <h2 id="meals-title" tabindex="-1">Mis comidas</h2>
-                    <div class="card-actions">
-                        <button id="apply-template" type="button">Aplicar plantilla</button>
-                        <button id="add-category" type="button" hidden>Nueva categoría</button>
-                        <button id="add-meal" class="primary" type="button" hidden>Nueva comida</button>
-                    </div>
-                </div>
-                <p id="personal-message"></p>
-                <button id="retry" type="button" hidden>Reintentar</button>
-                <div id="personal-meals"></div>
-            </section>
-            <div id="shopping-actions" class="action-bar" hidden>
-                <span id="selection-count" aria-live="polite">0 productos seleccionados</span>
-                <button id="generate" class="primary" type="button" disabled>Ver lista de la compra</button>
-            </div>
-        </section>
-        <section id="results" hidden>
-            <button id="back" type="button">Volver a las comidas</button>
-            <h2 id="results-title" tabindex="-1">Lista de la compra</h2>
-            <p id="progress" aria-live="polite"></p>
-            <div id="shopping" class="grid"></div>
-        </section>
-    </main>
-
-    <dialog id="auth-dialog" aria-labelledby="auth-title">
-        <form id="auth-form">
-            <div class="section-head">
-                <h2 id="auth-title">Tu cuenta</h2>
-                <button type="button" class="close" data-close aria-label="Cerrar">×</button>
-            </div>
-            <p id="auth-description">Entra para guardar y editar tus propias comidas.</p>
-            <fieldset id="auth-fields">
-                <label>Correo electrónico<input id="email" name="email" type="email" maxlength="254" autocomplete="email" required></label>
-                <label>Contraseña<input id="password" name="password" type="password" autocomplete="current-password" maxlength="128" required></label>
-                <button id="auth-submit" class="primary" type="submit">Entrar</button>
-                <button id="auth-mode" type="button">Crear una cuenta</button>
-            </fieldset>
-            <p id="auth-message" class="status" role="status"></p>
-        </form>
-    </dialog>
-
-    <dialog id="meal-dialog" aria-labelledby="meal-title">
-        <form id="meal-form">
-            <div class="section-head">
-                <h2 id="meal-title">Nueva comida</h2>
-                <button type="button" class="close" data-close aria-label="Cerrar">×</button>
-            </div>
-            <fieldset id="meal-fields">
-                <label>Nombre<input id="meal-name" name="name" maxlength="80" required placeholder="Ej. Tortilla de patatas"></label>
-                <label>Categoría<select id="meal-category" name="category"></select></label>
-                <h3>Ingredientes</h3>
-                <div id="ingredient-fields"></div>
-                <button id="add-ingredient" type="button">Añadir ingrediente</button>
-                <button class="primary" type="submit">Guardar comida</button>
-            </fieldset>
-            <p id="meal-message" class="status" role="status"></p>
-        </form>
-    </dialog>
-
-    <dialog id="category-dialog" aria-labelledby="category-title">
-        <form id="category-form">
-            <div class="section-head">
-                <h2 id="category-title">Nueva categoría</h2>
-                <button type="button" class="close" data-close aria-label="Cerrar">×</button>
-            </div>
-            <fieldset id="category-fields">
-                <label>Nombre de la categoría<input id="category-name" maxlength="80" required></label>
-                <button class="primary" type="submit">Guardar categoría</button>
-            </fieldset>
-            <p id="category-message" class="status" role="status"></p>
-        </form>
-    </dialog>
-
-    <dialog id="delete-dialog" aria-labelledby="delete-title">
-        <form id="delete-form">
-            <div class="section-head">
-                <h2 id="delete-title">Eliminar comida</h2>
-                <button type="button" class="close" data-close aria-label="Cerrar">×</button>
-            </div>
-            <p id="delete-description"></p>
-            <button id="delete-confirm" class="danger" type="submit">Eliminar comida</button>
-            <p id="delete-message" class="status" role="status"></p>
-        </form>
-    </dialog>
+<header class="top shell">
+<a href="../" class="brand"><img src="./favicon.svg" width="32" height="32" alt=""> Asistente de compras</a>
+<a href="./lista-clasica.html" id="classic-link">Lista clásica y cuenta</a>
+</header>
+<main class="shell">
+<section class="hero cocina-hero">
+<div class="hero-copy"><h1>De la despensa <em>al plato.</em></h1><p>Guarda tus recetas, organiza la semana y compra solo lo que te falta.</p></div>
+<div class="hero-art" aria-hidden="true"><div class="receipt"><i></i><i></i><i></i></div></div>
+</section>
+<nav class="cocina-nav" aria-label="Secciones">
+<button type="button" data-view="plates" aria-current="true">🍳 Recetario</button>
+<button type="button" data-view="pantry">🥫 Despensa</button>
+<button type="button" data-view="week">🛒 Semana y compra</button>
+</nav>
+<p id="status" class="status" role="status"></p>
+<div id="workspace-view" inert>
+<section id="plates">
+<div class="section-head"><h2>Recetario</h2><button class="primary" type="button" id="new-recipe">Nueva receta</button></div>
+<p class="intro">«Planificar» la añade a la semana sin gastar nada. «Hacer plato» usa una tanda y descuenta los ingredientes.</p>
+<div id="recipe-cards" class="grid"></div>
+<details class="panel" id="starter-panel"><summary>Más cenas para tu recetario</summary><p>Recetas base editables. Las cantidades de las otras cenas son orientativas.</p><div id="starter-cards" class="card-actions"></div></details>
+</section>
+<section id="pantry" hidden>
+<div class="section-head"><h2>Despensa</h2><div class="card-actions"><button type="button" id="apply-products">Aplicar plantilla de productos</button><button class="primary" type="button" id="new-item">Nuevo producto</button></div></div>
+<p class="intro">Anota lo que tienes en casa. Para el ajo puedes usar dientes y decir cuántos trae el paquete que compras.</p>
+<label class="filter-label">Buscar producto<input id="filter" type="search" placeholder="Ej. ajo"></label>
+<div id="pantry-cards" class="grid"></div>
+</section>
+<section id="week" hidden>
+<div class="section-head"><h2>Semana y compra</h2></div>
+<p class="intro">Mezcla varios platos y prepara tu lista. La despensa se resta una sola vez del total; lo que ya tienes no aparece como compra.</p>
+<div id="plan" class="panel"></div>
+<div id="shopping" class="grid"></div>
+<div class="card-actions"><button class="primary" type="button" id="receive" disabled>Pasar lo marcado a despensa</button></div>
+</section>
+<details class="panel storage-panel"><summary>Tus datos y copias</summary>
+<p id="storage-note">Los datos nuevos se guardan en este navegador. No se sincronizan entre dispositivos.</p>
+<div class="card-actions"><button type="button" id="import-old" hidden>Copiar mis comidas antiguas</button><button type="button" id="export-data">Exportar copia</button><button type="button" id="import-data">Restaurar copia</button><input id="backup-file" type="file" accept=".json,application/json" hidden></div>
+<p>La lista clásica conserva la cuenta y las comidas originales en Firebase. Copiarlas al recetario no cambia ni borra nada allí.</p>
+</details>
+</div>
+</main>
+<dialog id="edit-dialog" aria-labelledby="edit-title">
+<form id="edit-form">
+<div class="section-head"><h2 id="edit-title"></h2><button type="button" id="close-edit" aria-label="Cerrar">×</button></div>
+<fieldset id="edit-fields"></fieldset>
+<p id="edit-message" role="status"></p>
+<div class="card-actions"><button class="primary" type="submit" id="save-edit">Guardar</button></div>
+</form>
+</dialog>
 </body>
 </html>
