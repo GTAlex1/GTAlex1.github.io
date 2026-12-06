@@ -9,7 +9,7 @@
 <link rel="icon" href="./favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="./styles.css?v=2">
 <link rel="stylesheet" href="./cocina.css?v=2">
-<script type="module" src="./cocina.js?v=2"></script>
+<script type="module" src="./cocina.js?v=3"></script>
 </head>
 <body>
 <header class="top shell">
@@ -31,16 +31,6 @@
 <button type="button" data-view="plates">📖 Recetario</button>
 </nav>
 <p id="status" class="status" role="status"></p>
-<section class="panel" id="signin-panel">
-<h2>Tu cocina, en cualquier dispositivo</h2>
-<p>Inicia sesión para ver las mismas comidas, recetas y existencias en móvil y ordenador.</p>
-<div class="card-actions">
-<button type="button" class="primary" id="guest-google">Continuar con Google</button>
-<button type="button" id="guest-email">Entrar con correo</button>
-<button type="button" id="download-local" hidden>Exportar mi copia anterior de este navegador</button>
-</div>
-<p><a href="./lista-clasica.html">Abrir lista clásica</a></p>
-</section>
 <button type="button" id="retry-cloud" hidden>Volver a conectar</button>
 <div id="workspace-view" hidden inert>
 <section id="plates" hidden>
@@ -67,7 +57,6 @@
 <details class="panel storage-panel"><summary>Tus datos y copias</summary>
 <p id="storage-note">Los cambios confirmados se guardan en tu cuenta. También puedes exportar una copia.</p>
 <div class="card-actions"><button type="button" id="link-google" hidden>Vincular Google</button><button type="button" id="add-password" hidden>Añadir contraseña</button><button type="button" id="migrate-local" hidden>Recuperar copia de este navegador</button><button type="button" id="import-old" hidden>Copiar mis comidas antiguas</button><button type="button" id="export-data">Exportar copia</button><button type="button" id="import-data">Restaurar copia</button><input id="backup-file" type="file" accept=".json,application/json" hidden></div>
-<p>La lista clásica conserva la cuenta y las comidas originales en Firebase. Copiarlas al recetario no cambia ni borra nada allí. <a href="./lista-clasica.html">Abrir lista clásica</a></p>
 </details>
 </div>
 </main>
@@ -81,6 +70,7 @@
 <div class="card-actions"><button type="submit" class="primary" id="auth-submit">Entrar</button><button type="button" id="auth-mode">Crear una cuenta</button></div>
 </fieldset>
 <p id="auth-message" role="status"></p>
+<button type="button" id="download-local" hidden>Exportar copia de este navegador</button>
 </form>
 </dialog>
 <dialog id="edit-dialog" aria-labelledby="edit-title">

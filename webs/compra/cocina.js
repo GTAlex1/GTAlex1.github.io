@@ -134,7 +134,6 @@ function openWorkspace(user) {
     detailId=null;
     state=empty();
     navigate('week');
-    $('signin-panel').hidden=!!user;
     $('workspace-view').hidden=true;
     $('workspace-view').inert=true;
     $('workspace-view').setAttribute('aria-busy','false');
@@ -145,7 +144,6 @@ function openWorkspace(user) {
     $('account-email').textContent=user?.email||'';
     $('import-old').hidden=!user;
     $('migrate-local').hidden=!user||!oldRaw(user);
-    $('download-local').hidden=!!user||!oldRaw(null);
     accountButtons();
     if(user) { status('Cargando tu cocina…'); void refreshWorkspace(); }
     else status('');
@@ -462,7 +460,7 @@ $('export-data').addEventListener('click',()=>{
 });
 $('download-local').addEventListener('click',()=>{
     try { const raw=oldRaw(null); if(raw) download(JSON.stringify(parseState(raw),null,2)); }
-    catch(error){status(error.message);}
+    catch(error){$('auth-message').textContent=error.message;}
 });
 function restore(copy) {
     return transact(s=>Object.assign(s,copy),'Copia guardada en tu cuenta.');
@@ -509,6 +507,7 @@ function setAuthMode(mode) {
     $('auth-mode').textContent=signup?'Ya tengo cuenta':'Crear una cuenta';
     $('auth-mode').hidden=add;
     $('dialog-google').hidden=add;
+    $('download-local').hidden=add||!oldRaw(null);
     $('auth-email').readOnly=add;
     $('auth-email').value=add?account.email:$('auth-email').value;
     $('auth-password').value='';
@@ -528,7 +527,7 @@ function googleFailure(error) {
     return 'No se pudo iniciar sesión. Inténtalo de nuevo o usa el método habitual.';
 }
 async function googleLogin(link=false) {
-    const control=link?$('link-google'):authDialog.open?$('dialog-google'):$('guest-google');
+    const control=link?$('link-google'):$('dialog-google');
     const show=m=>{if(authDialog.open)$('auth-message').textContent=m;else status(m);};
     if(!backend){show('Inicio de sesión no disponible. Inténtalo en un momento.');return;}
     control.disabled=true;
@@ -542,8 +541,6 @@ async function googleLogin(link=false) {
     finally{control.disabled=false;}
 }
 $('login').addEventListener('click',()=>openAuth());
-$('guest-email').addEventListener('click',()=>openAuth());
-$('guest-google').addEventListener('click',()=>void googleLogin());
 $('dialog-google').addEventListener('click',()=>void googleLogin());
 $('link-google').addEventListener('click',()=>void googleLogin(true));
 $('add-password').addEventListener('click',()=>openAuth('add-password'));
@@ -589,6 +586,5 @@ let authLoaded=false;
 connect(user=>{
     if(!authLoaded||user?.id!==account?.id) {authLoaded=true;openWorkspace(user);}
 }, {workspace:true}).then(result=>{backend=result;}).catch(()=>{
-    status('Inicio de sesión no disponible. Prueba a recargar o abre la lista clásica.');
-    $('download-local').hidden=!oldRaw(null);
+    status('Inicio de sesión no disponible. Prueba a recargar.');
 });
