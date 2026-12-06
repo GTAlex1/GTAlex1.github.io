@@ -17,7 +17,7 @@ export function parseState(raw) {
             units.includes(i.unit) && [0,1,2].includes(i.t) && valid(i.stock) && valid(i.pack) &&
             (!i.pack || i.pack >= .001) && str(i.packLabel,40)) ||
         !okList(s.recipes, 300, r => obj(r) && idOk(r.id) && str(r.name,80) && r.name.trim() &&
-            str(r.category,80) && str(r.steps,4000) && r.lines?.length > 0 &&
+            str(r.category,80) && str(r.steps,10000) &&
             okList(r.lines,50,l=>obj(l) && idOk(l.id) && valid(l.q) && typeof l.estimated === 'boolean')) ||
         !obj(s.plan) || !obj(s.manual) || !okList(s.legacy, 600, idOk)) throw Error('Copia no válida.');
     const ids = new Set(s.items.map(i=>i.id));
@@ -57,6 +57,7 @@ export function shopping(state) {
 export function cook(state, id) {
     const r = state.recipes.find(r=>r.id===id);
     if (!r) throw Error('No se encuentra el plato.');
+    if (!r.lines.length) throw Error('Vincula al menos un ingrediente para descontar existencias.');
     const {needs,unknown} = recipeNeeds(r);
     if (unknown.size) throw Error('Completa las cantidades pendientes en la receta.');
     const lacking = state.items.filter(i=>i.stock < (needs.get(i.id)||0));

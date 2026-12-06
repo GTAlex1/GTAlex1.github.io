@@ -48,6 +48,24 @@ service cloud.firestore {
         && validIngredients(meal.ingredients);
     }
 
+    function validWorkspace(data) {
+      // The serialized state is opaque to Rules. The app validates its nested schema.
+      // Keep at most 240k characters (up to 960k UTF-8 bytes) below the 1 MiB document limit.
+      return data.keys().hasAll(['revision', 'raw'])
+        && data.keys().hasOnly(['revision', 'raw'])
+        && data.revision is int && data.revision >= 1 && data.revision <= 2147483647
+        && data.raw is string && data.raw.size() >= 2 && data.raw.size() <= 240000
+        && data.raw.matches('(?s)[{].*[}]');
+    }
+
+    match /shopping_users/{uid}/workspaces/cocina {
+      allow get: if owner(uid);
+      allow create: if owner(uid) && validWorkspace(request.resource.data)
+        && request.resource.data.revision == 1;
+      allow update: if owner(uid) && validWorkspace(request.resource.data)
+        && request.resource.data.revision == resource.data.revision + 1;
+    }
+
     match /shopping_users/{uid}/categories/{categoryId} {
       allow read: if owner(uid);
       allow create, update: if owner(uid)

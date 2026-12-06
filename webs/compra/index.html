@@ -3,18 +3,22 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://www.gstatic.com/firebasejs/13.4.0/; style-src 'self'; img-src 'self'; connect-src https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://www.gstatic.com/firebasejs/13.4.0/ https://apis.google.com; frame-src https://listadelacompr4.firebaseapp.com; style-src 'self'; img-src 'self'; connect-src https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Asistente de compras · Recetas, despensa y compra</title>
 <link rel="icon" href="./favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="./styles.css?v=2">
-<link rel="stylesheet" href="./cocina.css?v=1">
-<script type="module" src="./cocina.js?v=1"></script>
+<link rel="stylesheet" href="./cocina.css?v=2">
+<script type="module" src="./cocina.js?v=2"></script>
 </head>
 <body>
 <header class="top shell">
 <a href="../" class="brand"><img src="./favicon.svg" width="32" height="32" alt=""> Asistente de compras</a>
-<a href="./lista-clasica.html" id="classic-link">Lista clásica y cuenta</a>
+<div class="account">
+<span id="account-email" hidden></span>
+<button type="button" id="login">Iniciar sesión</button>
+<button type="button" id="logout" hidden>Cerrar sesión</button>
+</div>
 </header>
 <main class="shell">
 <section class="hero cocina-hero">
@@ -22,38 +26,63 @@
 <div class="hero-art" aria-hidden="true"><div class="receipt"><i></i><i></i><i></i></div></div>
 </section>
 <nav class="cocina-nav" aria-label="Secciones">
-<button type="button" data-view="plates" aria-current="true">🍳 Recetario</button>
+<button type="button" data-view="week" aria-current="true">🍽️ Comidas</button>
 <button type="button" data-view="pantry">🥫 Despensa</button>
-<button type="button" data-view="week">🛒 Semana y compra</button>
+<button type="button" data-view="plates">📖 Recetario</button>
 </nav>
 <p id="status" class="status" role="status"></p>
-<div id="workspace-view" inert>
-<section id="plates">
+<section class="panel" id="signin-panel">
+<h2>Tu cocina, en cualquier dispositivo</h2>
+<p>Inicia sesión para ver las mismas comidas, recetas y existencias en móvil y ordenador.</p>
+<div class="card-actions">
+<button type="button" class="primary" id="guest-google">Continuar con Google</button>
+<button type="button" id="guest-email">Entrar con correo</button>
+<button type="button" id="download-local" hidden>Exportar mi copia anterior de este navegador</button>
+</div>
+<p><a href="./lista-clasica.html">Abrir lista clásica</a></p>
+</section>
+<button type="button" id="retry-cloud" hidden>Volver a conectar</button>
+<div id="workspace-view" hidden inert>
+<section id="plates" hidden>
 <div class="section-head"><h2>Recetario</h2><button class="primary" type="button" id="new-recipe">Nueva receta</button></div>
 <p class="intro">«Planificar» la añade a la semana sin gastar nada. «Hacer plato» usa una tanda y descuenta los ingredientes.</p>
 <div id="recipe-cards" class="grid"></div>
 <details class="panel" id="starter-panel"><summary>Más cenas para tu recetario</summary><p>Recetas base editables. Las cantidades de las otras cenas son orientativas.</p><div id="starter-cards" class="card-actions"></div></details>
 </section>
+<section id="recipe-detail" hidden></section>
 <section id="pantry" hidden>
 <div class="section-head"><h2>Despensa</h2><div class="card-actions"><button type="button" id="apply-products">Aplicar plantilla de productos</button><button class="primary" type="button" id="new-item">Nuevo producto</button></div></div>
 <p class="intro">Anota lo que tienes en casa. Para el ajo puedes usar dientes y decir cuántos trae el paquete que compras.</p>
 <label class="filter-label">Buscar producto<input id="filter" type="search" placeholder="Ej. ajo"></label>
 <div id="pantry-cards" class="grid"></div>
 </section>
-<section id="week" hidden>
-<div class="section-head"><h2>Semana y compra</h2></div>
+<section id="week">
+<div class="section-head"><h2>Comidas</h2><button id="choose-meals" type="button" class="primary">Elegir recetas para la semana</button></div>
 <p class="intro">Mezcla varios platos y prepara tu lista. La despensa se resta una sola vez del total; lo que ya tienes no aparece como compra.</p>
 <div id="plan" class="panel"></div>
+<h3 class="shopping-heading">Lista de la compra</h3>
 <div id="shopping" class="grid"></div>
 <div class="card-actions"><button class="primary" type="button" id="receive" disabled>Pasar lo marcado a despensa</button></div>
 </section>
 <details class="panel storage-panel"><summary>Tus datos y copias</summary>
-<p id="storage-note">Los datos nuevos se guardan en este navegador. No se sincronizan entre dispositivos.</p>
-<div class="card-actions"><button type="button" id="import-old" hidden>Copiar mis comidas antiguas</button><button type="button" id="export-data">Exportar copia</button><button type="button" id="import-data">Restaurar copia</button><input id="backup-file" type="file" accept=".json,application/json" hidden></div>
-<p>La lista clásica conserva la cuenta y las comidas originales en Firebase. Copiarlas al recetario no cambia ni borra nada allí.</p>
+<p id="storage-note">Los cambios confirmados se guardan en tu cuenta. También puedes exportar una copia.</p>
+<div class="card-actions"><button type="button" id="link-google" hidden>Vincular Google</button><button type="button" id="add-password" hidden>Añadir contraseña</button><button type="button" id="migrate-local" hidden>Recuperar copia de este navegador</button><button type="button" id="import-old" hidden>Copiar mis comidas antiguas</button><button type="button" id="export-data">Exportar copia</button><button type="button" id="import-data">Restaurar copia</button><input id="backup-file" type="file" accept=".json,application/json" hidden></div>
+<p>La lista clásica conserva la cuenta y las comidas originales en Firebase. Copiarlas al recetario no cambia ni borra nada allí. <a href="./lista-clasica.html">Abrir lista clásica</a></p>
 </details>
 </div>
 </main>
+<dialog id="auth-dialog" aria-labelledby="auth-title">
+<form id="auth-form">
+<div class="section-head"><h2 id="auth-title">Iniciar sesión</h2><button type="button" id="close-auth" aria-label="Cerrar">×</button></div>
+<fieldset id="auth-fields">
+<button type="button" id="dialog-google">Continuar con Google</button>
+<label>Correo electrónico<input id="auth-email" type="email" required maxlength="254" autocomplete="email"></label>
+<label>Contraseña<input id="auth-password" type="password" maxlength="128" required autocomplete="current-password"></label>
+<div class="card-actions"><button type="submit" class="primary" id="auth-submit">Entrar</button><button type="button" id="auth-mode">Crear una cuenta</button></div>
+</fieldset>
+<p id="auth-message" role="status"></p>
+</form>
+</dialog>
 <dialog id="edit-dialog" aria-labelledby="edit-title">
 <form id="edit-form">
 <div class="section-head"><h2 id="edit-title"></h2><button type="button" id="close-edit" aria-label="Cerrar">×</button></div>
