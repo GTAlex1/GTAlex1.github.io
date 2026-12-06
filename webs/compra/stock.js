@@ -38,6 +38,13 @@ export function recipeAmount(recipe,item,baseQty,times=1) {
     return amount(baseQty,item);
 }
 export const empty = () => ({ version: 1, items: [], recipes: [], plan: {}, manual: {}, legacy: [] });
+export const maxRecipeMinutes = 10080;
+const validMinutes = n => Number.isInteger(n) && n >= 1 && n <= maxRecipeMinutes;
+export function validRecipeTimes({ activeMinutes, totalMinutes }) {
+    return (activeMinutes === undefined || validMinutes(activeMinutes)) &&
+        (totalMinutes === undefined || validMinutes(totalMinutes)) &&
+        (activeMinutes === undefined || totalMinutes === undefined || activeMinutes <= totalMinutes);
+}
 export function parseState(raw) {
     const s = JSON.parse(raw);
     const okList = (a, max, check) => Array.isArray(a) && a.length <= max && a.every(check);
@@ -47,7 +54,7 @@ export function parseState(raw) {
             units.includes(i.unit) && [0,1,2].includes(i.t) && valid(i.stock) && valid(i.pack) &&
             (!i.pack || i.pack >= .001) && str(i.packLabel,40)) ||
         !okList(s.recipes, 300, r => obj(r) && idOk(r.id) && str(r.name,80) && r.name.trim() &&
-            str(r.category,80) && str(r.steps,10000) &&
+            str(r.category,80) && str(r.steps,10000) && validRecipeTimes(r) &&
             okList(r.lines,50,l=>obj(l) && idOk(l.id) && valid(l.q) && typeof l.estimated === 'boolean')) ||
         !obj(s.plan) || !obj(s.manual) || !okList(s.legacy, 600, idOk)) throw Error('Copia no válida.');
     const byId = new Map(s.items.map(i=>[i.id,i]));

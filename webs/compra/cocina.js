@@ -1,4 +1,4 @@
-import { empty, parseState, qty, amount, displayQty, keyName, unitGroups, unitLabel, compatibleUnits, convertQty, recipeAmount, recipeNeeds, shopping, cook, receive, itemFor, importLegacy } from './stock.js?v=3';
+import { empty, parseState, qty, amount, displayQty, keyName, unitGroups, unitLabel, compatibleUnits, convertQty, recipeAmount, recipeNeeds, shopping, cook, receive, itemFor, importLegacy, maxRecipeMinutes, validRecipeTimes } from './stock.js?v=4';
 import { recipes, ingredients, ensureStarterItem, addStarter, preparationFor } from './recipes.js?v=3';
 import { catalogo } from './catalogo.js';
 import { connect } from './backend.js';
@@ -252,6 +252,10 @@ function renderRecipePage() {
     if(r.steps) renderPreparation(doc,preparationFor(r));
     else doc.append(el('p','Todavía no has escrito los pasos.'));
     if(r.category)card.append(el('p',r.category,'recipe-kind'));
+    const times=[];
+    if(r.activeMinutes!==undefined)times.push(r.activeMinutes+' min de trabajo');
+    if(r.totalMinutes!==undefined)times.push(r.totalMinutes+' min en total');
+    if(times.length)card.append(el('p',times.join(' · '),'row-details'));
     if(plan)card.append(el('p',labelTandas(plan)+' en Comidas','row-details'));
     card.append(actions,el('h3','Ingredientes para una tanda'),
         r.lines.length?list:el('p','Vincula productos de la despensa desde Editar receta para calcular la compra.'),
@@ -425,6 +429,13 @@ function openItem(i) {
 }
 function openRecipe(r) {
     const name=textInput(r?.name||'',80,true), category=textInput(r?.category||'',80);
+    const durationInput=v=>{
+        const field=number(v??'',1);
+        field.max=String(maxRecipeMinutes);
+        field.step='1';
+        return field;
+    };
+    const active=durationInput(r?.activeMinutes), total=durationInput(r?.totalMinutes);
     const preparation=el('div');
     const editor=mountRecipeEditor(preparation,preparationFor(r));
     const rows=el('div'), fields=[];
@@ -455,6 +466,8 @@ function openRecipe(r) {
     }
     (r?.lines||[]).forEach(addLine);
     const formFields=[block('Nombre',name),block('Categoría (opcional)',category),
+        block('Manos a la obra (min, opcional)',active),block('Tiempo total (min, opcional)',total),
+        el('p','El tiempo total incluye las esperas, como el horneado. Puedes dejar los dos campos vacíos.','row-details'),
         el('p','Indica la cantidad y la medida para una tanda. La compra descuenta el equivalente de la despensa, pero no convierte peso en volumen ni estima tamaños de piezas.'),rows,
         button('Vincular ingrediente',()=>addLine()),el('h3','Preparación'),preparation];
     if(r)formFields.push(button('Eliminar receta',async()=>{
@@ -466,6 +479,10 @@ function openRecipe(r) {
     openEditor(r?'Editar receta':'Nueva receta',formFields,()=>{
         const n=name.value.trim();
         if(!n)throw Error('Escribe el nombre de la receta.');
+        const times={};
+        if(active.value!=='')times.activeMinutes=active.valueAsNumber;
+        if(total.value!=='')times.totalMinutes=total.valueAsNumber;
+        if(!validRecipeTimes(times))throw Error('El tiempo total no puede ser menor que el tiempo de trabajo.');
         const lines=fields.map(({select,value,measure})=>{
             const item=sorted.find(i=>i.id===select.value);
             if(!value.value)return {id:item.id,q:0,estimated:true};
@@ -480,7 +497,7 @@ function openRecipe(r) {
         return transact(s=>{
             if(lines.some(l=>s.items.find(i=>i.id===l.id)?.unit!==sorted.find(i=>i.id===l.id)?.unit))
                 throw Error('Un producto ha cambiado. Cierra y vuelve a abrir la receta.');
-            const data={id:savedId,name:n,category:category.value.trim(),steps:editor.getMarkdown().trim(),lines};
+            const data={id:savedId,name:n,category:category.value.trim(),steps:editor.getMarkdown().trim(),lines,...times};
             const index=s.recipes.findIndex(x=>x.id===r?.id);
             if(r&&index<0) throw Error('La receta ya no existe.');
             if(index>=0)s.recipes[index]=data;else s.recipes.push(data);
