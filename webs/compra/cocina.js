@@ -2,6 +2,7 @@ import { empty, parseState, qty, amount, displayQty, keyName, units, recipeNeeds
 import { recipes, ingredients, ensureStarterItem, addStarter } from './recipes.js';
 import { catalogo } from './catalogo.js';
 import { connect } from './backend.js';
+import { mountRecipeEditor, renderPreparation } from './editor.js';
 
 const $ = id => document.getElementById(id);
 const uid = () => 'i-'+crypto.randomUUID();
@@ -10,10 +11,10 @@ const aisles = ['Pasillo seco','Refrigerados','Congelados'];
 const dialog = $('edit-dialog');
 const nav = [...document.querySelectorAll('[data-view]')];
 const selected = new Map();
-const opened = new Set();
 const prefix = 'compra:cocina:v1:';
-let account, backend, state = empty(), view='plates', editAction, editEpoch=0, storageReady=false;
-const storageKey = () => prefix+(account?.id ?? 'guest');
+let account, backend, state = empty(), view='week', editAction, editEpoch=0, storageReady=false, revision=0, unsubscribe, writing=false, detailId=null, authMode='login', modalRevision=0;
+const cloudError = 'No se pudo conectar con tus datos de la cuenta. Vuelve a conectar para comprobar si se guardó el cambio.';
+const signupNotice = 'Si se puede crear tu cuenta con ese correo, recibirás un mensaje de verificación. Si ya tienes cuenta, usa el método con el que entras normalmente.';
 
 const el = (tag, text, cls) => {
     const n=document.createElement(tag);
@@ -24,7 +25,7 @@ const el = (tag, text, cls) => {
 const button = (text, fn, cls) => {
     const b=el('button',text,cls);
     b.type='button';
-    b.addEventListener('click',()=>{ try { fn(); } catch(error) { status(error.message); } });
+    b.addEventListener('click',async()=>{ try { await fn(); } catch(error) { status(error.message); } });
     return b;
 };
 const status = message => { $('status').textContent=message; };
@@ -43,53 +44,119 @@ const dropdown=(values,current)=> {
     return s;
 };
 
-function read() {
-    const raw=localStorage.getItem(storageKey());
-    if(raw!==null) return parseState(raw);
+function starter() {
     const fresh=empty();
-    for(const recipe of recipes) addStarter(fresh,recipe,uid);
+    let number=0;
+    for(const recipe of recipes) addStarter(fresh,recipe,()=> 'starter-'+(++number));
     return fresh;
 }
-function transact(fn,message) {
-    if(!storageReady) throw Error('No se puede guardar en este navegador. Revisa el almacenamiento.');
-    const current=read();
+function stateFrom(raw) { return raw===null ? starter() : parseState(raw); }
+function updateSnapshot(snapshot) {
+    if(snapshot.revision<revision || (storageReady && snapshot.revision===revision)) return;
+    state=stateFrom(snapshot.raw);
+    revision=snapshot.revision;
+    render();
+}
+async function transact(fn,message) {
+    if(!storageReady||!account) throw Error(cloudError);
+    if(writing) throw Error('Espera a que termine el cambio anterior.');
+    const epoch=editEpoch, user=account, expected=revision, current=structuredClone(state);
     const result=fn(current);
     const raw=JSON.stringify(current);
     parseState(raw);
-    localStorage.setItem(storageKey(),raw);
-    state=current;
-    render();
-    if(message) status(typeof message==='function'?message(result):message);
-    return result;
+    writing=true;
+    $('workspace-view').setAttribute('aria-busy','true');
+    try {
+        const updated=await backend.commitWorkspace(user,expected,raw);
+        if(epoch!==editEpoch) return;
+        updateSnapshot({revision:updated,raw});
+        if(message) status(typeof message==='function'?message(result):message);
+        return result;
+    } catch (error) {
+        if(epoch!==editEpoch) return;
+        if(error.code==='conflict') {
+            if(error.current) updateSnapshot(error.current);
+            else await refreshWorkspace();
+            throw Error('Otro dispositivo cambió los datos. Ya se actualizó la vista; vuelve a revisar y repite el cambio.');
+        }
+        if(error.code==='workspace-too-large')throw Error(error.message);
+        $('retry-cloud').hidden=false;
+        throw Error(cloudError);
+    } finally {
+        if(epoch===editEpoch) {
+            writing=false;
+            $('workspace-view').setAttribute('aria-busy','false');
+        }
+    }
+}
+async function refreshWorkspace() {
+    if(!account||!backend) return;
+    const user=account, epoch=editEpoch;
+    $('retry-cloud').hidden=true;
+    try {
+        const snapshot=await backend.loadWorkspace(user);
+        if(epoch!==editEpoch) return;
+        updateSnapshot(snapshot);
+        storageReady=true;
+        $('workspace-view').hidden=false;
+        $('workspace-view').inert=false;
+        status('');
+        unsubscribe?.();
+        unsubscribe=backend.watchWorkspace(user, update=>{
+            if(epoch!==editEpoch) return;
+            try {updateSnapshot(update);} catch {status(cloudError);$('retry-cloud').hidden=false;}
+        },()=>{
+            if(epoch===editEpoch) {$('retry-cloud').hidden=false;status(cloudError);}
+        });
+    } catch {
+        if(epoch===editEpoch) {status(cloudError);$('retry-cloud').hidden=false;}
+    }
+}
+function oldRaw(user=account) {
+    try {return (user && localStorage.getItem(prefix+user.id)) || localStorage.getItem(prefix+'guest');}
+    catch {return null;}
+}
+function accountButtons() {
+    $('link-google').hidden=!account||account.google;
+    $('add-password').hidden=!account?.google||account.password;
 }
 function openWorkspace(user) {
     editEpoch++;
     dialog.close();
+    $('auth-dialog').close();
+    unsubscribe?.();
+    unsubscribe=undefined;
+    storageReady=false;
+    writing=false;
+    revision=0;
     account=user;
     selected.clear();
-    opened.clear();
+    detailId=null;
+    state=empty();
+    navigate('week');
+    $('signin-panel').hidden=!!user;
+    $('workspace-view').hidden=true;
+    $('workspace-view').inert=true;
+    $('workspace-view').setAttribute('aria-busy','false');
+    $('retry-cloud').hidden=true;
+    $('login').hidden=!!user;
+    $('logout').hidden=!user;
+    $('account-email').hidden=!user;
+    $('account-email').textContent=user?.email||'';
     $('import-old').hidden=!user;
-    $('workspace-view').inert=false;
-    $('storage-note').textContent=user
-        ? 'Recetario y despensa de tu cuenta guardados en este navegador. Usa una copia para moverlos a otro dispositivo.'
-        : 'Recetario y despensa sin cuenta, guardados solo en este navegador. Usa una copia para moverlos a otro dispositivo o a tu cuenta.';
-    try {
-        state=read();
-        storageReady=true;
-        if(localStorage.getItem(storageKey())===null) localStorage.setItem(storageKey(),JSON.stringify(state));
-        status('');
-    } catch {
-        storageReady=false;
-        state=empty();
-        status('No se han podido leer los datos guardados. No se han sobrescrito.');
-    }
-    render();
+    $('migrate-local').hidden=!user||!oldRaw(user);
+    $('download-local').hidden=!!user||!oldRaw(null);
+    accountButtons();
+    if(user) { status('Cargando tu cocina…'); void refreshWorkspace(); }
+    else status('');
 }
 function navigate(id) {
+    if(id!=='plates') detailId=null;
     view=id;
+    $('recipe-detail').hidden=view!=='plates'||!detailId;
     for(const n of nav){
         const current=n.dataset.view===view;
-        $(n.dataset.view).hidden=!current;
+        $(n.dataset.view).hidden=!current||(n.dataset.view==='plates'&&Boolean(detailId));
         if(current) n.setAttribute('aria-current','true');
         else n.removeAttribute('aria-current');
     }
@@ -101,31 +168,51 @@ function recipeCards() {
     if(!state.recipes.length) cards.append(el('p','Aquí aparecerán tus recetas.'));
     for(const r of state.recipes) {
         const card=el('article',null,'card');
-        const details=el('details');
-        details.open=opened.has(r.id);
-        details.addEventListener('toggle',()=>{ if(!details.isConnected) return; if (details.open) opened.add(r.id); else opened.delete(r.id); });
-        const list=el('ul',null,'recipe-parts');
-        const {needs,unknown}=recipeNeeds(r);
-        for(const [id,q] of needs) {
-            const item=state.items.find(i=>i.id===id);
-            list.append(el('li',amount(q,item)+' · '+item.name+(item.stock<q?' (falta en despensa)':'')));
-        }
-        for(const id of unknown) list.append(el('li',state.items.find(i=>i.id===id).name+' · sin cantidad', 'stock-alert'));
-        details.append(el('summary','Ingredientes y preparación'),list,
-            el('p',r.steps||'Aún no has escrito los pasos.','recipe-steps'));
         const actions=el('div',null,'card-actions');
         const planned=state.plan[r.id]||0;
-        actions.append(button(planned?'Planificar otra vez':'Planificar',()=>changePlan(r.id,1)),
-            button('Hacer plato',()=>openCook(r),'primary'),button('Editar',()=>openRecipe(r)));
-        card.append(el('p',r.category||'Sin categoría','recipe-kind'),el('h3',r.name));
+        actions.append(button(planned?'Planificar otra vez':'Planificar',()=>changePlan(r.id,1)));
+        const title=el('h3');
+        title.append(button(r.name,()=>openRecipePage(r.id),'recipe-title-button'));
+        card.append(el('p',r.category||'Sin categoría','recipe-kind'),title);
         if(planned) card.append(el('p',displayQty(planned)+' en el plan'));
-        card.append(details,actions);cards.append(card);
+        card.append(el('p',r.lines.length+' ingredientes vinculados'));
+        card.append(actions);cards.append(card);
     }
     const starters=$('starter-cards');starters.replaceChildren();
     for(const r of recipes) if(!state.recipes.some(d=>d.id===r.id||keyName(d.name)===keyName(r.name))) {
         starters.append(button('Añadir '+r.name,()=>transact(s=>addStarter(s,r,uid),'Receta añadida.')));
     }
     $('starter-panel').hidden=!starters.children.length;
+}
+function openRecipePage(id) {
+    detailId=id;
+    navigate('plates');
+    $('recipe-detail').querySelector('h2')?.focus();
+}
+function renderRecipePage() {
+    const node=$('recipe-detail'), r=state.recipes.find(item=>item.id===detailId);
+    if(!r) { detailId=null; navigate('plates'); return; }
+    const card=el('article',null,'panel recipe-reader');
+    const back=button('← Volver a recetas',()=>{detailId=null;navigate('plates');$('new-recipe').focus();});
+    const title=el('h2',r.name);
+    title.tabIndex=-1;
+    const list=el('ul',null,'recipe-parts');
+    const {needs,unknown}=recipeNeeds(r);
+    for(const [id,q] of needs) {
+        const item=state.items.find(i=>i.id===id);
+        list.append(el('li',amount(q,item)+' · '+item.name+(item.stock<q?' (falta en despensa)':'')));
+    }
+    for(const id of unknown) list.append(el('li',state.items.find(i=>i.id===id).name+' · sin cantidad','stock-alert'));
+    const actions=el('div',null,'card-actions');
+    actions.append(button('Editar receta',()=>openRecipe(r),'primary'),button('Planificar',()=>changePlan(r.id,1)),
+        button('Hacer plato',()=>openCook(r)));
+    const doc=el('div',null,'recipe-doc');
+    if(r.steps) renderPreparation(doc,r.steps);
+    else doc.append(el('p','Todavía no has escrito los pasos.'));
+    card.append(back,el('p',r.category||'Sin categoría','recipe-kind'),title,actions,
+        el('h3','Ingredientes para una tanda'),r.lines.length?list:el('p','Vincula productos de la despensa desde Editar receta para calcular la compra.'),
+        el('h3','Preparación'),doc);
+    node.replaceChildren(card);
 }
 function pantryCards() {
     const cards=$('pantry-cards');
@@ -144,7 +231,7 @@ function pantryCards() {
     }
 }
 function changePlan(id, delta) {
-    transact(s=>{
+    return transact(s=>{
         if(!s.recipes.some(r=>r.id===id)) throw Error('La receta ya no existe.');
         const next=(s.plan[id]||0)+delta;
         if(next>99) throw Error('Máximo de 99 tandas por receta.');
@@ -161,7 +248,8 @@ function weekCards() {
         const minus=button('−',()=>changePlan(r.id,-1)),plus=button('+',()=>changePlan(r.id,1));
         minus.setAttribute('aria-label','Quitar una tanda de '+r.name);
         plus.setAttribute('aria-label','Añadir una tanda de '+r.name);
-        row.append(el('strong',r.name),minus,el('span',state.plan[r.id]+' tandas'),plus);
+        row.append(el('strong',r.name),minus,el('span',state.plan[r.id]+(state.plan[r.id]===1?' tanda':' tandas')),plus);
+        if(!r.lines.length) row.append(el('small','Esta receta no tiene ingredientes vinculados.','stock-alert'));
         plan.append(row);
     }
     const grid=$('shopping');grid.replaceChildren();
@@ -197,11 +285,13 @@ function weekCards() {
     $('receive').disabled=!selected.size;
 }
 function render() {
-    if(view==='plates')recipeCards();
+    if(view==='plates') { if(detailId)renderRecipePage();else recipeCards(); }
     if(view==='pantry')pantryCards();
     if(view==='week')weekCards();
 }
-function openEditor(title, fields, action, confirmText='Guardar') {
+function openEditor(title, fields, action, confirmText='Guardar', wide=false) {
+    dialog.classList.toggle('recipe-edit',wide);
+    modalRevision=revision;
     $('edit-title').textContent=title;
     $('edit-fields').replaceChildren(...fields);
     $('edit-message').textContent='';
@@ -212,7 +302,7 @@ function openEditor(title, fields, action, confirmText='Guardar') {
 function openStock(i) {
     const value=number(i.stock); value.required=true;
     openEditor('Existencias · '+i.name,[block('Cantidad actual ('+i.unit+')',value)],()=>{
-        transact(s=>{
+        return transact(s=>{
             const item=s.items.find(x=>x.id===i.id);
             if(!item||item.unit!==i.unit||item.stock!==i.stock) throw Error('Las existencias han cambiado. Cierra y vuelve a abrir.');
             item.stock=qty(value.value);
@@ -222,14 +312,14 @@ function openStock(i) {
 function openManual(i) {
     const value=number(state.manual[i.id]||i.pack||1,.001); value.required=true;
     openEditor('Añadir a compra · '+i.name,[el('p','Esta cantidad es extra y se suma a lo que falte para las recetas.'),block('Cantidad extra ('+i.unit+')',value)],()=>{
-        transact(s=>{
+        return transact(s=>{
             if(s.items.find(x=>x.id===i.id)?.unit!==i.unit)throw Error('El producto ha cambiado.');
             s.manual[i.id]=qty(value.value);
         },'Producto añadido a Semana y compra.');
     });
 }
 function removeItem(i) {
-    transact(s=>{
+    return transact(s=>{
         const current=s.items.find(x=>x.id===i.id);
         if(!current||current.stock||s.manual[i.id]||s.recipes.some(r=>r.lines.some(l=>l.id===i.id)))
             throw Error('No puedes quitar un producto con existencias, compras pendientes o recetas asociadas.');
@@ -244,13 +334,14 @@ function openItem(i) {
     const fields=[block('Nombre',name),block('Unidad de consumo',unit),block('Conservación',t),
         block('Cantidad por envase (opcional)',pack),block('Nombre del envase (opcional)',packLabel),
         el('p','Ejemplo: para ajo, elige «diente» y escribe cuántos dientes trae el paquete. Si lo compras a granel, deja la cantidad por envase en blanco.')];
-    if(i) fields.push(button('Eliminar producto',()=>{
-        if(window.confirm('¿Eliminar «'+i.name+'»?')) { removeItem(i);dialog.close(); }
+    if(i) fields.push(button('Eliminar producto',async()=>{
+        if(modalRevision!==revision)throw Error('Los datos cambiaron. Cierra y vuelve a abrir.');
+        if(window.confirm('¿Eliminar «'+i.name+'»?')) { await removeItem(i);dialog.close(); }
     }));
     openEditor(i?'Editar producto':'Nuevo producto',fields,()=>{
         const n=name.value.trim(),u=unit.value;
         if(!n)throw Error('Escribe un nombre.');
-        transact(s=>{
+        return transact(s=>{
             if(s.items.some(x=>x.id!==i?.id&&keyName(x.name)===keyName(n))) throw Error('Ya existe un producto con ese nombre.');
             const current=s.items.find(x=>x.id===i?.id);
             if(i&&!current) throw Error('El producto ya no existe.');
@@ -263,48 +354,52 @@ function openItem(i) {
     });
 }
 function openRecipe(r) {
-    if(!state.items.length) {navigate('pantry');openItem();status('Crea un producto antes de añadir la receta.');return;}
     const name=textInput(r?.name||'',80,true), category=textInput(r?.category||'',80);
-    const steps=el('textarea');steps.maxLength=4000;steps.value=r?.steps||'';
+    const preparation=el('div');
+    const editor=mountRecipeEditor(preparation,r?.steps||'');
     const rows=el('div'), fields=[];
     const sorted=[...state.items].sort((a,b)=>a.name.localeCompare(b.name,'es'));
     function addLine(l={}) {
+        if(!sorted.length)throw Error('Primero añade el producto en Despensa.');
         if(fields.length>=50)throw Error('Máximo de 50 ingredientes.');
         const row=el('div',null,'recipe-editor-line');
         const select=dropdown(sorted.map(i=>[i.name+' ('+i.unit+')',i.id]),l.id||sorted[0].id);
         const value=number(l.estimated?'':(l.q??''),.001);
         const record={select,value};
         const remove=button('Quitar',()=>{
-            if(fields.length<=1)return;
+
             fields.splice(fields.indexOf(record),1);row.remove();
         });
         row.append(block('Producto',select),block('Cantidad',value),remove);
         rows.append(row);fields.push(record);
     }
-    (r?.lines||[undefined]).forEach(addLine);
+    (r?.lines||[]).forEach(addLine);
     const formFields=[block('Nombre',name),block('Categoría (opcional)',category),
         el('p','Cantidades para hacer el plato una vez. Si dejas una sin completar, podrás planificar el plato, pero no descontarlo.'),rows,
-        button('Añadir ingrediente',()=>addLine()),block('Preparación (un paso por línea)',steps)];
-    if(r)formFields.push(button('Eliminar receta',()=>{
+        button('Vincular ingrediente',()=>addLine()),el('h3','Preparación'),preparation];
+    if(r)formFields.push(button('Eliminar receta',async()=>{
+        if(modalRevision!==revision)throw Error('Los datos cambiaron. Cierra y vuelve a abrir.');
         if(!window.confirm('¿Eliminar «'+r.name+'» del recetario y del plan? No se tocarán las existencias.'))return;
-        transact(s=>{s.recipes=s.recipes.filter(x=>x.id!==r.id);delete s.plan[r.id];},'Receta eliminada.');
+        await transact(s=>{s.recipes=s.recipes.filter(x=>x.id!==r.id);delete s.plan[r.id];},'Receta eliminada.');
         dialog.close();
     }));
     openEditor(r?'Editar receta':'Nueva receta',formFields,()=>{
         const n=name.value.trim();
         if(!n)throw Error('Escribe el nombre de la receta.');
         const lines=fields.map(({select,value})=>({id:select.value,q:qty(value.value),estimated:!value.value}));
-        transact(s=>{
+        const savedId=r?.id||uid();
+        return transact(s=>{
             if(lines.some(l=>s.items.find(i=>i.id===l.id)?.unit!==sorted.find(i=>i.id===l.id)?.unit))
                 throw Error('Un producto ha cambiado. Cierra y vuelve a abrir la receta.');
-            const data={id:r?.id||uid(),name:n,category:category.value.trim(),steps:steps.value.trim(),lines};
+            const data={id:savedId,name:n,category:category.value.trim(),steps:editor.getMarkdown().trim(),lines};
             const index=s.recipes.findIndex(x=>x.id===r?.id);
             if(r&&index<0) throw Error('La receta ya no existe.');
             if(index>=0)s.recipes[index]=data;else s.recipes.push(data);
-        },'Receta guardada.');
-    });
+        },'Receta guardada.').then(()=>{if(account&&state.recipes.some(x=>x.id===savedId))openRecipePage(savedId);});
+    },'Guardar receta',true);
 }
 function openCook(r) {
+    if(!r.lines.length){status('Vincula al menos un ingrediente para descontar existencias.');return;}
     const list=el('ul',null,'recipe-parts');
     const {needs,unknown}=recipeNeeds(r);
     for(const [id,q] of needs) {
@@ -314,45 +409,70 @@ function openCook(r) {
     if(unknown.size){status('Completa las cantidades pendientes antes de hacer el plato.');openRecipe(r);return;}
     if(lacking.length){status('Falta en despensa: '+lacking.map(i=>amount(qty(needs.get(i.id)-i.stock),i)+' de '+i.name).join(', ')+'. Puedes planificar el plato para llevar los faltantes a compra.');return;}
     openEditor('Hacer plato · '+r.name,[el('p','Se descontará una tanda de la despensa. Si estaba en el plan, se quitará una tanda.'),list],()=>{
-        transact(s=>{
+        return transact(s=>{
             const current=s.recipes.find(d=>d.id===r.id);
             if(!current||JSON.stringify(current.lines)!==JSON.stringify(r.lines))throw Error('La receta ha cambiado. Revisa los ingredientes otra vez.');
             cook(s,r.id);
         },'Plato hecho. Existencias actualizadas.');
     },'Confirmar y descontar');
 }
-$('edit-form').addEventListener('submit',e=>{
+$('edit-form').addEventListener('submit',async e=>{
     e.preventDefault();
-    try {editAction();dialog.close();}catch(error){$('edit-message').textContent=error.message;}
+    const epoch=editEpoch;
+    $('save-edit').disabled=true;
+    $('close-edit').disabled=true;
+    try {
+        if(dialog.open && modalRevision!==revision) throw Error('Los datos cambiaron en otro dispositivo. Cierra y vuelve a abrir para revisar los cambios.');
+        await editAction();
+        if(epoch===editEpoch)dialog.close();
+    }
+    catch(error){if(epoch===editEpoch)$('edit-message').textContent=error.message;}
+    finally{$('save-edit').disabled=false;$('close-edit').disabled=false;}
 });
+dialog.addEventListener('cancel',e=>{if($('save-edit').disabled)e.preventDefault();});
 $('close-edit').addEventListener('click',()=>dialog.close());
-nav.forEach(n=>n.addEventListener('click',()=>navigate(n.dataset.view)));
+nav.forEach(n=>n.addEventListener('click',()=>{detailId=null;navigate(n.dataset.view);}));
 $('new-item').addEventListener('click',()=>openItem());
 $('new-recipe').addEventListener('click',()=>openRecipe());
 $('filter').addEventListener('input',pantryCards);
-$('apply-products').addEventListener('click',()=>{
+$('apply-products').addEventListener('click',async()=>{
     try {
-        transact(s=>{
+        await transact(s=>{
             for(const i of Object.values(ingredients))ensureStarterItem(s,i,uid);
             for(const {ingredients:list} of Object.values(catalogo).flat()) for(const {n,t} of list)itemFor(s,n,t,'ud',uid);
         },'Plantilla añadida sin cambiar tus existencias.');
     }catch(error){status(error.message);}
 });
-$('receive').addEventListener('click',()=>{
+$('receive').addEventListener('click',async()=>{
     const checked=new Map(selected);
     if(!checked.size)return;
     try {
-        transact(s=>receive(s,checked),checked.size+' productos pasados a despensa.');
+        await transact(s=>receive(s,checked),checked.size+' productos pasados a despensa.');
         selected.clear();weekCards();
     }catch(error){selected.clear();status(error.message);weekCards();}
 });
+function download(raw) {
+    const url=URL.createObjectURL(new Blob([raw],{type:'application/json'}));
+    const a=el('a');a.href=url;a.download='asistente-de-compras-copia.json';a.click();
+    setTimeout(()=>URL.revokeObjectURL(url),2000);
+}
 $('export-data').addEventListener('click',()=>{
     if(!storageReady){status('No se puede leer una copia válida.');return;}
+    download(JSON.stringify(state,null,2));
+});
+$('download-local').addEventListener('click',()=>{
+    try { const raw=oldRaw(null); if(raw) download(JSON.stringify(parseState(raw),null,2)); }
+    catch(error){status(error.message);}
+});
+function restore(copy) {
+    return transact(s=>Object.assign(s,copy),'Copia guardada en tu cuenta.');
+}
+$('migrate-local').addEventListener('click',async()=>{
     try {
-        const url=URL.createObjectURL(new Blob([JSON.stringify(read(),null,2)],{type:'application/json'}));
-        const a=el('a');a.href=url;a.download='asistente-de-compras-copia.json';a.click();
-        setTimeout(()=>URL.revokeObjectURL(url),2000);
-    }catch{status('No se pudo exportar la copia.');}
+        const data=parseState(oldRaw());
+        if(!window.confirm('¿Reemplazar el recetario, la despensa y el plan de esta cuenta con la copia de este navegador? Puedes exportar una copia antes.')) return;
+        await restore(data);
+    }catch(error){status(error.message);}
 });
 $('import-data').addEventListener('click',()=>$('backup-file').click());
 $('backup-file').addEventListener('change',async()=>{
@@ -363,10 +483,8 @@ $('backup-file').addEventListener('change',async()=>{
         if(file.size>2e6)throw Error('La copia es demasiado grande.');
         const restored=parseState(await file.text());
         if(epoch!==editEpoch)return;
-        if(!window.confirm('¿Reemplazar el recetario, la despensa y el plan de este navegador? Puedes exportar una copia antes.'))return;
-        localStorage.setItem(storageKey(),JSON.stringify(restored));
-        state=restored;storageReady=true;selected.clear();opened.clear();
-        render();status('Copia restaurada.');
+        if(!window.confirm('¿Reemplazar el recetario, la despensa y el plan de tu cuenta? Puedes exportar una copia antes.'))return;
+        await restore(restored);
     }catch(error){status(error.message);}
 });
 $('import-old').addEventListener('click',async()=>{
@@ -376,25 +494,101 @@ $('import-old').addEventListener('click',async()=>{
     try {
         const {meals,categories}=await backend.listMenu(user);
         if(epoch!==editEpoch)return;
-        transact(s=>importLegacy(s,meals,categories,uid),n=>n
+        await transact(s=>importLegacy(s,meals,categories,uid),n=>n
             ? n+' comidas copiadas. Completa sus cantidades cuando quieras.'
             : 'No hay comidas nuevas que copiar.');
     }catch{if(epoch===editEpoch)status('No se pudo copiar la lista antigua. No se cambió nada en Firebase.');}
     finally{b.disabled=false;}
 });
-window.addEventListener('storage',e=>{
-    if(e.key!==storageKey()||!e.newValue)return;
-    try {state=parseState(e.newValue); render();}catch{status('No se pudieron leer los cambios de la otra pestaña.');}
+const authDialog=$('auth-dialog');
+function setAuthMode(mode) {
+    authMode=mode;
+    const add=mode==='add-password', signup=mode==='signup';
+    $('auth-title').textContent=add?'Añadir contraseña':signup?'Crear una cuenta':'Iniciar sesión';
+    $('auth-submit').textContent=add?'Guardar contraseña':signup?'Crear cuenta':'Entrar';
+    $('auth-mode').textContent=signup?'Ya tengo cuenta':'Crear una cuenta';
+    $('auth-mode').hidden=add;
+    $('dialog-google').hidden=add;
+    $('auth-email').readOnly=add;
+    $('auth-email').value=add?account.email:$('auth-email').value;
+    $('auth-password').value='';
+    $('auth-password').minLength=signup||add?8:0;
+    $('auth-password').autocomplete=signup||add?'new-password':'current-password';
+    $('auth-message').textContent='';
+}
+function openAuth(mode='login') {
+    $('auth-form').reset();
+    setAuthMode(mode);
+    if(!authDialog.open) authDialog.showModal();
+}
+function googleFailure(error) {
+    if(error.code==='auth/popup-blocked')return 'Permite las ventanas emergentes para entrar con Google.';
+    if(error.code==='auth/popup-closed-by-user'||error.code==='auth/cancelled-popup-request')return 'No se completó el inicio de sesión con Google.';
+    if(error.code==='auth/operation-not-allowed'||error.code==='auth/unauthorized-domain')return 'Google no está disponible en este momento. Puedes entrar con correo.';
+    return 'No se pudo iniciar sesión. Inténtalo de nuevo o usa el método habitual.';
+}
+async function googleLogin(link=false) {
+    const control=link?$('link-google'):authDialog.open?$('dialog-google'):$('guest-google');
+    const show=m=>{if(authDialog.open)$('auth-message').textContent=m;else status(m);};
+    if(!backend){show('Inicio de sesión no disponible. Inténtalo en un momento.');return;}
+    control.disabled=true;
+    const epoch=editEpoch;
+    try {
+        if(link&&account) {
+            const linked=await backend.linkGoogle(account);
+            if(epoch===editEpoch) {account.google=linked;accountButtons();show('Google vinculado a esta cuenta.');}
+        } else await backend.signInGoogle();
+    }catch(error){if(epoch===editEpoch)show(googleFailure(error));}
+    finally{control.disabled=false;}
+}
+$('login').addEventListener('click',()=>openAuth());
+$('guest-email').addEventListener('click',()=>openAuth());
+$('guest-google').addEventListener('click',()=>void googleLogin());
+$('dialog-google').addEventListener('click',()=>void googleLogin());
+$('link-google').addEventListener('click',()=>void googleLogin(true));
+$('add-password').addEventListener('click',()=>openAuth('add-password'));
+$('retry-cloud').addEventListener('click',()=>void refreshWorkspace());
+$('choose-meals').addEventListener('click',()=>{navigate('plates');$('new-recipe').focus();});
+$('close-auth').addEventListener('click',()=>authDialog.close());
+authDialog.addEventListener('close',()=>{$('auth-password').value='';});
+$('auth-mode').addEventListener('click',()=>setAuthMode(authMode==='login'?'signup':'login'));
+$('auth-form').addEventListener('submit',async e=>{
+    e.preventDefault();
+    const feedback=$('auth-message'), mode=authMode, epoch=editEpoch;
+    if(!backend){feedback.textContent='Inicio de sesión no disponible.';return;}
+    const email=$('auth-email').value.trim(),password=$('auth-password').value;
+    $('auth-fields').disabled=true;
+    feedback.textContent='';
+    try {
+        if(mode==='signup') {
+            await backend.signUp(email,password);
+            if(epoch===editEpoch)feedback.textContent=signupNotice;
+        } else if(mode==='add-password') {
+            const linked=await backend.addPassword(account,password);
+            if(epoch!==editEpoch)return;
+            if(!linked)throw Error('No se pudo verificar el cambio. Vuelve a entrar con Google.');
+            account.password=true;accountButtons();authDialog.close();status('Contraseña añadida a tu cuenta.');
+        } else {
+            const notice=await backend.signIn(email,password);
+            if(epoch===editEpoch&&notice)feedback.textContent='No se pudo iniciar sesión. Revisa tus datos o usa el método habitual.';
+        }
+    } catch(error) {
+        if(epoch===editEpoch) feedback.textContent=mode==='add-password'?error.message:
+            mode==='signup'?signupNotice:'No se pudo iniciar sesión. Revisa tus datos o usa el método habitual.';
+    } finally {
+        $('auth-password').value='';
+        $('auth-fields').disabled=false;
+    }
 });
-status('Cargando recetario…');
+$('logout').addEventListener('click',async()=>{
+    if(!backend||writing)return;
+    try {await backend.signOut();}catch {status('No se pudo cerrar sesión.');}
+});
+status('Conectando…');
 let authLoaded=false;
-const fallback=setTimeout(()=>{
-    if(!authLoaded){authLoaded=true;openWorkspace(null);}
-},3500);
 connect(user=>{
-    clearTimeout(fallback);
     if(!authLoaded||user?.id!==account?.id) {authLoaded=true;openWorkspace(user);}
-}).then(result=>{backend=result;}).catch(()=>{
-    clearTimeout(fallback);
-    if(!authLoaded){authLoaded=true;openWorkspace(null);}
+}, {workspace:true}).then(result=>{backend=result;}).catch(()=>{
+    status('Inicio de sesión no disponible. Prueba a recargar o abre la lista clásica.');
+    $('download-local').hidden=!oldRaw(null);
 });

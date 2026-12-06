@@ -32,3 +32,36 @@ textarea { width:100%; min-height:8rem; color:inherit; background:#172019; borde
   .recipe-editor-line label:first-child { grid-column:1/-1; }
   .cocina-hero { min-height:0; }
 }
+.shopping-heading { margin: 1.15rem 0 .65rem; }
+#recipe-detail { max-width: 62rem; margin-inline: auto; }
+.recipe-reader { padding: clamp(1rem, 3vw, 2rem); }
+.recipe-reader h2 { font-size: clamp(1.7rem, 4vw, 3.2rem); line-height: 1.1; }
+.recipe-reader h3 { margin-top: 1.2rem; }
+.recipe-reader .section-head { justify-content: flex-start; }
+.recipe-reader .card-actions { margin-top: 1rem; }
+.recipe-doc { max-width: 75ch; line-height: 1.7; }
+.recipe-doc p, .recipe-doc ul, .recipe-doc ol { margin: .55rem 0; }
+.recipe-title-button {
+  text-align: left; width: fit-content; font: inherit; color: inherit;
+  background: none; border: 0; padding: 0; border-radius: .2rem;
+}
+.recipe-title-button:hover { color: var(--accent); background: transparent; }
+#edit-dialog.recipe-edit { width: min(94vw, 58rem); max-width: 58rem; }
+.recipe-edit #edit-fields { margin-top: 1rem; }
+#auth-fields { display: grid; gap: .75rem; }
+#auth-fields label { display: grid; gap: .35rem; }
+#auth-message { padding-top: .5rem; }
+#retry-cloud { margin-bottom: 1rem; }
+#signin-panel a, .storage-panel a { text-decoration: underline; }
+.recipe-editor-toolbar { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .65rem; }
+.recipe-editor-toolbar button { font-size: .86rem; }
+.recipe-editor-body {
+    min-height: 15rem; padding: 1.1rem; border: 1px solid #536e54; border-radius: .75rem;
+    background: #101914; line-height: 1.6; overflow-wrap: anywhere;
+}
+.recipe-editor-body:focus { outline: 2px solid var(--accent); outline-offset: 3px; }
+.recipe-editor-body:empty::before { content: attr(data-placeholder); color: var(--muted); pointer-events: none; }
+.recipe-editor-body h1 { font-size: 1.9rem; letter-spacing: -.025em; line-height: 1.1; }
+.recipe-doc h1 { font-size: 1.9rem; letter-spacing: -.025em; line-height: 1.1; }
+.recipe-editor-body h2, .recipe-editor-body h3, .recipe-doc h2, .recipe-doc h3 { margin: .55rem 0; line-height: 1.25; }
+.recipe-editor-status { min-height: 1.2em; margin-top: .5rem; }

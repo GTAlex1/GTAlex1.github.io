@@ -1,15 +1,31 @@
 import { firebaseConfig } from './config.js';
 
-export async function connect(onAccount) {
+export async function connect(onAccount, options = {}) {
     const [appSdk, authSdk, dbSdk] = await Promise.all([
         import('https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js'),
         import('https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js'),
         import('https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore-lite.js')
     ]);
     const app = appSdk.initializeApp(firebaseConfig);
-    const auth = authSdk.initializeAuth(app, { persistence: authSdk.browserSessionPersistence });
+    const auth = authSdk.initializeAuth(app, {
+        persistence: authSdk.browserSessionPersistence,
+        ...options.workspace && { popupRedirectResolver: authSdk.browserPopupRedirectResolver }
+    });
     auth.languageCode = 'es';
     const db = dbSdk.getFirestore(app);
+    let workspaces;
+    if (options.workspace) {
+        const [full, sync] = await Promise.all([
+            import('https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js'),
+            import('./sync.js')
+        ]);
+        workspaces = sync.createWorkspaceSync({api: full, db: full.getFirestore(app)});
+    }
+    const provider = () => {
+        const p = new authSdk.GoogleAuthProvider();
+        p.setCustomParameters({prompt: 'select_account'});
+        return p;
+    };
     const userItems = (user, path) => dbSdk.collection(db, 'shopping_users', user.id, path);
     const meals = user => userItems(user, 'meals');
     const categories = user => userItems(user, 'categories');
@@ -18,11 +34,41 @@ export async function connect(onAccount) {
         .sort((a, b) => a.name.localeCompare(b.name, 'es'));
 
     authSdk.onAuthStateChanged(auth, user => {
-        setTimeout(() => onAccount(user?.emailVerified ? { id: user.uid, email: user.email } : null), 0);
+        setTimeout(() => onAccount(user?.emailVerified ? { id: user.uid, email: user.email, google: user.providerData.some(p => p.providerId === 'google.com'), password: user.providerData.some(p => p.providerId === 'password') } : null), 0);
     });
 
     return {
         canSignUp: true,
+        ...workspaces,
+        async signInGoogle() {
+            await authSdk.signInWithPopup(auth, provider());
+        },
+        async linkGoogle(expectedUser) {
+            const user = auth.currentUser;
+            if (!user || user.uid !== expectedUser.id || !user.emailVerified) throw Error('Vuelve a iniciar sesión primero.');
+            const result = await authSdk.linkWithPopup(user, provider());
+            return result.user.providerData.some(p => p.providerId === 'google.com');
+        },
+        async addPassword(expectedUser, password) {
+            const user = auth.currentUser;
+            if (!user || user.uid !== expectedUser.id || !user.emailVerified || !user.email ||
+                !user.providerData.some(p => p.providerId === 'google.com') ||
+                user.providerData.some(p => p.providerId === 'password')) throw Error('Vuelve a iniciar sesión primero.');
+            // Link to this verified UID; without idToken the endpoint would create a new account.
+            const response = await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=' + encodeURIComponent(firebaseConfig.apiKey), {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ idToken: await user.getIdToken(), email: user.email, password, returnSecureToken: false })
+            });
+            if (!response.ok) {
+                const details = await response.json().catch(() => null);
+                const code = details?.error?.message || '';
+                if (/CREDENTIAL_TOO_OLD|TOKEN_EXPIRED/.test(code)) throw Error('Cierra sesión, vuelve a entrar con Google y repite el paso.');
+                if (/PASSWORD/.test(code)) throw Error('Esa contraseña no cumple los requisitos.');
+                throw Error('No se pudo añadir la contraseña. No se creó ninguna cuenta.');
+            }
+            await authSdk.reload(user);
+            return user.providerData.some(p => p.providerId === 'password');
+        },
         async signIn(email, password) {
             const { user } = await authSdk.signInWithEmailAndPassword(auth, email, password);
             if (user.emailVerified) return;
