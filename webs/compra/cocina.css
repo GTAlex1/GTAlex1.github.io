@@ -32,10 +32,9 @@ textarea { width:100%; min-height:8rem; color:inherit; background:#172019; borde
   .recipe-editor-line label:first-child { grid-column:1/-1; }
   .cocina-hero { min-height:0; }
 }
-.shopping-heading { margin: 1.15rem 0 .65rem; }
 #recipe-detail { max-width: 62rem; margin-inline: auto; }
-.recipe-reader { padding: clamp(1rem, 3vw, 2rem); }
-.recipe-reader h2 { font-size: clamp(1.7rem, 4vw, 3.2rem); line-height: 1.1; }
+.recipe-reader { padding: .2rem 0 .45rem; }
+#recipe-heading { font-size: clamp(1.7rem, 4vw, 3.2rem); line-height: 1.1; }
 .recipe-reader h3 { margin-top: 1.2rem; }
 .recipe-reader .section-head { justify-content: flex-start; }
 .recipe-reader .card-actions { margin-top: 1rem; }
@@ -52,7 +51,6 @@ textarea { width:100%; min-height:8rem; color:inherit; background:#172019; borde
 #auth-fields label { display: grid; gap: .35rem; }
 #auth-message { padding-top: .5rem; }
 #retry-cloud { margin-bottom: 1rem; }
-#signin-panel a, .storage-panel a { text-decoration: underline; }
 .recipe-editor-toolbar { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .65rem; }
 .recipe-editor-toolbar button { font-size: .86rem; }
 .recipe-editor-body {
@@ -65,3 +63,51 @@ textarea { width:100%; min-height:8rem; color:inherit; background:#172019; borde
 .recipe-doc h1 { font-size: 1.9rem; letter-spacing: -.025em; line-height: 1.1; }
 .recipe-editor-body h2, .recipe-editor-body h3, .recipe-doc h2, .recipe-doc h3 { margin: .55rem 0; line-height: 1.25; }
 .recipe-editor-status { min-height: 1.2em; margin-top: .5rem; }
+
+/* Plan semanal y compra */
+.week-plan { display: grid; gap: .75rem; margin-block: 0 1rem; }
+.week-plan > .panel { margin: 0; }
+.week-card h3, .picker-row strong { overflow-wrap: anywhere; }
+.serving-controls { display: flex; align-items: center; gap: .55rem; white-space: nowrap; }
+.serving-controls button { min-width: 2.5rem; min-height: 2.5rem; padding: .3rem .6rem; }
+.week-ingredients { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,16rem),1fr)); gap: .45rem .8rem; list-style: none; padding: 0; margin: .8rem 0 0; }
+.week-ingredients li { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .15rem .6rem; padding: .45rem .65rem; background: #142018; border-radius: .55rem; overflow-wrap: anywhere; }
+.week-ingredients strong { color: var(--accent); }
+.market-entry { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem; }
+.market-entry p { margin: 0; }
+#market-title:focus { outline-offset: .3rem; }
+
+/* Un índice de nombres, con la receta en un diálogo */
+.recipe-list, .picker-list { display: grid; gap: .55rem; }
+.recipe-list { grid-template-columns: repeat(auto-fit,minmax(min(100%,19rem),1fr)); margin-block: .85rem 1rem; }
+.recipe-list .recipe-title-button { display: flex; align-items: center; justify-content: space-between; gap: .55rem; width: 100%; min-height: 3.2rem; padding: .8rem 1rem; border: 1px solid var(--line); border-radius: .75rem; background: var(--surface); overflow-wrap: anywhere; font-weight: 720; }
+.recipe-title-button::after { content: ""; flex: 0 0 .45rem; height: .45rem; border-top: 2px solid currentColor; border-right: 2px solid currentColor; transform: rotate(45deg); }
+.kitchen-dialog { width: min(94vw, 56rem); max-width: 56rem; max-height: 90dvh; overflow-y: auto; overscroll-behavior: contain; }
+.kitchen-dialog .section-head h2 { overflow-wrap: anywhere; min-width: 0; }
+.kitchen-dialog .section-head > button { flex: 0 0 auto; }
+#meal-picker { width: min(94vw, 38rem); }
+.dialog-status { color: var(--accent); }
+.dialog-status:empty { display: none; }
+.picker-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; padding: .7rem; border: 1px solid var(--line); border-radius: .7rem; }
+#recipe-dialog .recipe-doc { overflow-wrap: anywhere; }
+
+/* Despensa: inventario y acciones */
+#pantry > .section-head { padding: clamp(.85rem, 3vw, 1.35rem); border: 1px solid #49634a; border-radius: 1rem; background: linear-gradient(120deg, #253b2b, #1a251c 75%); }
+#pantry > .section-head .card-actions { padding-top: 0; }
+#pantry > .intro { max-width: 62ch; }
+#pantry .filter-label { max-width: 30rem; font-size: .88rem; font-weight: 720; }
+#pantry #filter { width: 100%; min-width: 0; min-height: 2.75rem; padding: .6rem .8rem; color: inherit; background: #131e17; border: 1px solid #597359; border-radius: .75rem; }
+#pantry #filter::placeholder { color: var(--muted); }
+#pantry #pantry-cards { grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); align-items: stretch; }
+#pantry #pantry-cards > .card { grid-template-rows: auto auto 1fr auto; gap: .45rem; border-top: 2px solid #84a765; background: linear-gradient(155deg, #223328, var(--surface) 72%); }
+#pantry .stock-qty { width: fit-content; max-width: 100%; padding: .14rem .55rem; background: #d3f97a16; border: 1px solid #88a76265; border-radius: .45rem; font-variant-numeric: tabular-nums; }
+#pantry .stock-qty + p { font-size: .9rem; }
+#pantry #pantry-cards .card-actions { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: stretch; margin-top: .25rem; padding-top: .6rem; border-top: 1px solid var(--line); }
+#pantry #pantry-cards .card-actions button { min-width: 0; overflow-wrap: anywhere; }
+#pantry #pantry-cards .card-actions button:last-child { grid-column: 1 / -1; background: #293d2d; }
+#pantry #pantry-cards > p { grid-column: 1 / -1; padding: 1rem; border: 1px dashed #597359; border-radius: .8rem; }
+@media (max-width: 520px) {
+  #pantry > .section-head .card-actions { width: 100%; }
+  #pantry > .section-head .card-actions button { flex: 1 1 9rem; }
+  .market-entry button { width: 100%; }
+}

@@ -8,8 +8,8 @@
 <title>Asistente de compras · Recetas, despensa y compra</title>
 <link rel="icon" href="./favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="./styles.css?v=2">
-<link rel="stylesheet" href="./cocina.css?v=2">
-<script type="module" src="./cocina.js?v=3"></script>
+<link rel="stylesheet" href="./cocina.css?v=3">
+<script type="module" src="./cocina.js?v=4"></script>
 </head>
 <body>
 <header class="top shell">
@@ -35,11 +35,8 @@
 <div id="workspace-view" hidden inert>
 <section id="plates" hidden>
 <div class="section-head"><h2>Recetario</h2><button class="primary" type="button" id="new-recipe">Nueva receta</button></div>
-<p class="intro">«Planificar» la añade a la semana sin gastar nada. «Hacer plato» usa una tanda y descuenta los ingredientes.</p>
-<div id="recipe-cards" class="grid"></div>
-<details class="panel" id="starter-panel"><summary>Más cenas para tu recetario</summary><p>Recetas base editables. Las cantidades de las otras cenas son orientativas.</p><div id="starter-cards" class="card-actions"></div></details>
+<div id="recipe-cards" class="recipe-list"></div>
 </section>
-<section id="recipe-detail" hidden></section>
 <section id="pantry" hidden>
 <div class="section-head"><h2>Despensa</h2><div class="card-actions"><button type="button" id="apply-products">Aplicar plantilla de productos</button><button class="primary" type="button" id="new-item">Nuevo producto</button></div></div>
 <p class="intro">Anota lo que tienes en casa. Para el ajo puedes usar dientes y decir cuántos trae el paquete que compras.</p>
@@ -48,9 +45,13 @@
 </section>
 <section id="week">
 <div class="section-head"><h2>Comidas</h2><button id="choose-meals" type="button" class="primary">Elegir recetas para la semana</button></div>
-<p class="intro">Mezcla varios platos y prepara tu lista. La despensa se resta una sola vez del total; lo que ya tienes no aparece como compra.</p>
-<div id="plan" class="panel"></div>
-<h3 class="shopping-heading">Lista de la compra</h3>
+<p class="intro">Elige qué vas a cocinar esta semana. Cada plato muestra lo que necesitas según las tandas que hayas planificado.</p>
+<div id="plan" class="week-plan"></div>
+<div class="market-entry panel"><p>La lista de compra descuenta lo que ya tienes en la despensa.</p><button class="primary" type="button" id="to-market">Ir al supermercado →</button></div>
+</section>
+<section id="market" hidden>
+<div class="section-head"><h2 id="market-title" tabindex="-1">Supermercado</h2><button type="button" id="back-to-week">← Volver a Comidas</button></div>
+<p class="intro">Aquí solo aparece lo que falta comprar o lo que añadiste a mano. Marca lo comprado para pasarlo a Despensa.</p>
 <div id="shopping" class="grid"></div>
 <div class="card-actions"><button class="primary" type="button" id="receive" disabled>Pasar lo marcado a despensa</button></div>
 </section>
@@ -72,6 +73,17 @@
 <p id="auth-message" role="status"></p>
 <button type="button" id="download-local" hidden>Exportar copia de este navegador</button>
 </form>
+</dialog>
+<dialog id="meal-picker" class="kitchen-dialog" aria-labelledby="meal-picker-title">
+<div class="section-head"><h2 id="meal-picker-title">Elegir recetas para la semana</h2><button type="button" id="close-picker" aria-label="Cerrar selección" autofocus>×</button></div>
+<p id="picker-message" class="dialog-status" role="status"></p>
+<div id="picker-list" class="picker-list"></div>
+<details class="panel" id="starter-panel"><summary>Más ideas para el recetario</summary><p>Recetas base editables con cantidades orientativas.</p><div id="starter-cards" class="card-actions"></div></details>
+</dialog>
+<dialog id="recipe-dialog" class="kitchen-dialog" aria-labelledby="recipe-heading">
+<div class="section-head"><h2 id="recipe-heading"></h2><button type="button" id="close-recipe" aria-label="Cerrar receta" autofocus>×</button></div>
+<p id="reader-message" class="dialog-status" role="status"></p>
+<div id="recipe-detail"></div>
 </dialog>
 <dialog id="edit-dialog" aria-labelledby="edit-title">
 <form id="edit-form">
