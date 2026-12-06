@@ -21,6 +21,8 @@ let accountVersion = 0;
 let editing;
 let deleting;
 let signup = false;
+const signupNotice = 'Si se puede crear tu cuenta con ese correo, recibirás un mensaje de verificación. Si ya tienes cuenta, usa el método con el que entras normalmente.';
+const loginNotice = 'No se pudo iniciar sesión. Revisa tus datos o usa el método habitual.';
 
 function element(tag, text, className) {
     const node = document.createElement(tag);
@@ -287,16 +289,15 @@ get('auth-form').addEventListener('submit', async event => {
         const password = get('password').value;
         if (signup) {
             await backend.signUp(email, password);
-            setAuthMode(false);
-            get('auth-message').textContent = 'Revisa tu correo para confirmar la cuenta y, después, inicia sesión.';
+            get('auth-message').textContent = signupNotice;
         } else {
             const notice = await backend.signIn(email, password);
-            if (notice) get('auth-message').textContent = notice;
+            if (notice) get('auth-message').textContent = loginNotice;
         }
     } catch {
         get('auth-message').textContent = signup
-            ? 'No se pudo crear la cuenta. Revisa los datos o inténtalo más tarde.'
-            : 'No se pudo iniciar sesión. Revisa el correo y la contraseña o inténtalo más tarde.';
+            ? signupNotice
+            : loginNotice;
     } finally {
         get('password').value = '';
         get('auth-fields').disabled = false;
