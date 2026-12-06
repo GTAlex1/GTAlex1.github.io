@@ -162,7 +162,7 @@
     <details class="category">
       <summary><h2>Roleplay</h2></summary>
       <ul class="grid">
-        <li data-tags="teams,genshin,roleplay"><a class="card mint" href="https://moonlight-team-whatsapp.github.io/" target="_blank" rel="noopener">
+        <li data-tags="teams,roleplay"><a class="card mint" href="https://moonlight-team-whatsapp.github.io/" target="_blank" rel="noopener">
           <span class="icon" aria-hidden="true">☾</span>
           <span class="details"><strong>Moonlight Team</strong><small>Roleplay de Genshin Impact en WhatsApp.</small></span>
           <span class="arrow" aria-hidden="true">↗</span>
@@ -219,7 +219,7 @@
         tagButtons.push({chip, value: normalize(value)});
         return chip;
       }
-      const quickTags = ['guías', 'teams', 'estudio', 'herramientas', 'genshin'];
+      const quickTags = ['guías', 'teams', 'estudio', 'herramientas'];
       document.querySelector('#web-tag-filters').append(tagButton(''),
         ...quickTags.filter(tag => activeTags.has(normalize(tag))).map(tagButton));
       categories.forEach(({rows}) => rows.forEach(({row, labels}) => {
