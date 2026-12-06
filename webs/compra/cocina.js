@@ -1,10 +1,21 @@
-import { empty, parseState, qty, amount, displayQty, keyName, units, recipeNeeds, shopping, cook, receive, itemFor, importLegacy } from './stock.js';
-import { recipes, ingredients, ensureStarterItem, addStarter } from './recipes.js';
+import { empty, parseState, qty, amount, displayQty, keyName, unitGroups, unitLabel, compatibleUnits, convertQty, recipeAmount, recipeNeeds, shopping, cook, receive, itemFor, importLegacy } from './stock.js?v=2';
+import { recipes, ingredients, ensureStarterItem, addStarter, preparationFor } from './recipes.js?v=2';
 import { catalogo } from './catalogo.js';
 import { connect } from './backend.js';
 import { mountRecipeEditor, renderPreparation } from './editor.js';
 
 const $ = id => document.getElementById(id);
+function unitOptions(current) {
+    const select=el('select');
+    for(const [label,entries] of unitGroups) {
+        const group=el('optgroup');group.label=label;
+        for(const [unit,name] of entries)group.append(new Option(name,unit));
+        select.append(group);
+    }
+    select.value=current;
+    select.setAttribute('aria-label','Unidad de consumo');
+    return select;
+}
 const uid = () => 'i-'+crypto.randomUUID();
 const place = ['Ambiente','Nevera','Congelador'];
 const aisles = ['Pasillo seco','Refrigerados','Congelados'];
@@ -221,7 +232,7 @@ function renderRecipePage() {
     const items=new Map(state.items.map(i=>[i.id,i]));
     for(const [id,q] of needs) {
         const item=items.get(id);
-        list.append(el('li',amount(q,item)+' · '+item.name+(item.stock<q?' (falta en despensa)':'')));
+        list.append(el('li',recipeAmount(r,item,q)+' · '+item.name+(item.stock<q?' (falta en despensa)':'')));
     }
     for(const id of unknown) list.append(el('li',items.get(id).name+' · sin cantidad','stock-alert'));
     const actions=el('div',null,'card-actions');
@@ -229,7 +240,7 @@ function renderRecipePage() {
     actions.append(button('Editar receta',()=>openRecipe(r)),button('Planificar',()=>changePlan(r.id,1)),
         button('Hacer plato',()=>openCook(r),'primary'));
     const doc=el('div',null,'recipe-doc');
-    if(r.steps) renderPreparation(doc,r.steps);
+    if(r.steps) renderPreparation(doc,preparationFor(r));
     else doc.append(el('p','Todavía no has escrito los pasos.'));
     if(r.category)card.append(el('p',r.category,'recipe-kind'));
     if(plan)card.append(el('p',plan+(plan===1?' tanda en Comidas':' tandas en Comidas'),'row-details'));
@@ -283,7 +294,7 @@ function weekCards() {
         const list=el('ul',null,'week-ingredients');
         for(const [id,q] of needs) {
             const item=items.get(id), line=el('li');
-            line.append(el('span',item.name),el('strong',amount(q,item)));
+            line.append(el('span',item.name),el('strong',recipeAmount(r,item,q,times)));
             list.append(line);
         }
         for(const id of unknown) {
@@ -348,7 +359,7 @@ function openEditor(title, fields, action, confirmText='Guardar', wide=false) {
 }
 function openStock(i) {
     const value=number(i.stock); value.required=true;
-    openEditor('Existencias · '+i.name,[block('Cantidad actual ('+i.unit+')',value)],()=>{
+    openEditor('Existencias · '+i.name,[block('Cantidad actual ('+unitLabel(i.unit)+')',value)],()=>{
         return transact(s=>{
             const item=s.items.find(x=>x.id===i.id);
             if(!item||item.unit!==i.unit||item.stock!==i.stock) throw Error('Las existencias han cambiado. Cierra y vuelve a abrir.');
@@ -358,7 +369,7 @@ function openStock(i) {
 }
 function openManual(i) {
     const value=number(state.manual[i.id]||i.pack||1,.001); value.required=true;
-    openEditor('Añadir a compra · '+i.name,[el('p','Esta cantidad es extra y se suma a lo que falte para las recetas.'),block('Cantidad extra ('+i.unit+')',value)],()=>{
+    openEditor('Añadir a compra · '+i.name,[el('p','Esta cantidad es extra y se suma a lo que falte para las recetas.'),block('Cantidad extra ('+unitLabel(i.unit)+')',value)],()=>{
         return transact(s=>{
             if(s.items.find(x=>x.id===i.id)?.unit!==i.unit)throw Error('El producto ha cambiado.');
             s.manual[i.id]=qty(value.value);
@@ -375,12 +386,15 @@ function removeItem(i) {
 }
 function openItem(i) {
     const name=textInput(i?.name||'',80,true);
-    const unit=dropdown(units.map(u=>[u,u]),i?.unit||'ud');
+    const unit=unitOptions(i?.unit||'ud');
     const t=dropdown(place.map((p,k)=>[p,k]),i?.t||0);
     const pack=number(i?.pack||''); const packLabel=textInput(i?.packLabel||'',40);
+    const packField=block('Cantidad por envase',pack);
+    const refreshPack=()=>{packField.firstChild.textContent='Cantidad por envase ('+unitLabel(unit.value)+', opcional)';};
+    unit.addEventListener('change',refreshPack);refreshPack();
     const fields=[block('Nombre',name),block('Unidad de consumo',unit),block('Conservación',t),
-        block('Cantidad por envase (opcional)',pack),block('Nombre del envase (opcional)',packLabel),
-        el('p','Ejemplo: para ajo, elige «diente» y escribe cuántos dientes trae el paquete. Si lo compras a granel, deja la cantidad por envase en blanco.')];
+        packField,block('Nombre del envase (opcional)',packLabel),
+        el('p','Elige la medida que usarás en la despensa. Por ejemplo, si un paquete trae 12 dientes de ajo, elige «Diente» y pon 12 por envase.')];
     if(i) fields.push(button('Eliminar producto',async()=>{
         if(modalRevision!==revision)throw Error('Los datos cambiaron. Cierra y vuelve a abrir.');
         if(window.confirm('¿Eliminar «'+i.name+'»?')) { await removeItem(i);dialog.close(); }
@@ -403,26 +417,36 @@ function openItem(i) {
 function openRecipe(r) {
     const name=textInput(r?.name||'',80,true), category=textInput(r?.category||'',80);
     const preparation=el('div');
-    const editor=mountRecipeEditor(preparation,r?.steps||'');
+    const editor=mountRecipeEditor(preparation,preparationFor(r));
     const rows=el('div'), fields=[];
     const sorted=[...state.items].sort((a,b)=>a.name.localeCompare(b.name,'es'));
     function addLine(l={}) {
         if(!sorted.length)throw Error('Primero añade el producto en Despensa.');
         if(fields.length>=50)throw Error('Máximo de 50 ingredientes.');
         const row=el('div',null,'recipe-editor-line');
-        const select=dropdown(sorted.map(i=>[i.name+' ('+i.unit+')',i.id]),l.id||sorted[0].id);
-        const value=number(l.estimated?'':(l.q??''),.001);
-        const record={select,value};
+        const select=dropdown(sorted.map(i=>[i.name,i.id]),l.id||sorted[0].id);
+        select.setAttribute('aria-label','Producto');
+        const value=number(l.estimated?'':(l.measure?.q??l.q??''),.001);
+        const base=sorted.find(i=>i.id===select.value).unit;
+        const measure=dropdown(compatibleUnits(base).map(u=>[unitLabel(u),u]),l.measure?.unit||base);
+        measure.setAttribute('aria-label','Medida');
+        select.addEventListener('change',()=>{
+            const next=sorted.find(i=>i.id===select.value).unit;
+            const validUnits=compatibleUnits(next);
+            measure.replaceChildren(...validUnits.map(u=>new Option(unitLabel(u),u)));
+            measure.value=next;
+        });
+        const record={select,value,measure};
         const remove=button('Quitar',()=>{
 
             fields.splice(fields.indexOf(record),1);row.remove();
         });
-        row.append(block('Producto',select),block('Cantidad',value),remove);
+        row.append(block('Producto',select),block('Cantidad',value),block('Medida',measure),remove);
         rows.append(row);fields.push(record);
     }
     (r?.lines||[]).forEach(addLine);
     const formFields=[block('Nombre',name),block('Categoría (opcional)',category),
-        el('p','Cantidades para hacer el plato una vez. Si dejas una sin completar, podrás planificar el plato, pero no descontarlo.'),rows,
+        el('p','Indica la cantidad y la medida para una tanda. La compra descuenta el equivalente de la despensa, pero no convierte peso en volumen ni estima tamaños de piezas.'),rows,
         button('Vincular ingrediente',()=>addLine()),el('h3','Preparación'),preparation];
     if(r)formFields.push(button('Eliminar receta',async()=>{
         if(modalRevision!==revision)throw Error('Los datos cambiaron. Cierra y vuelve a abrir.');
@@ -433,7 +457,16 @@ function openRecipe(r) {
     openEditor(r?'Editar receta':'Nueva receta',formFields,()=>{
         const n=name.value.trim();
         if(!n)throw Error('Escribe el nombre de la receta.');
-        const lines=fields.map(({select,value})=>({id:select.value,q:qty(value.value),estimated:!value.value}));
+        const lines=fields.map(({select,value,measure})=>{
+            const item=sorted.find(i=>i.id===select.value);
+            if(!value.value)return {id:item.id,q:0,estimated:true};
+            const input=qty(value.value);
+            const q=convertQty(input,measure.value,item.unit);
+            if(!(q>0&&q<=1e9)) throw Error('La cantidad de '+item.name+' es demasiado pequeña o grande en '+unitLabel(item.unit)+'.');
+            const line={id:item.id,q,estimated:false};
+            if(measure.value!==item.unit)line.measure={unit:measure.value,q:input};
+            return line;
+        });
         const savedId=r?.id||uid();
         return transact(s=>{
             if(lines.some(l=>s.items.find(i=>i.id===l.id)?.unit!==sorted.find(i=>i.id===l.id)?.unit))
@@ -450,7 +483,7 @@ function openCook(r) {
     const list=el('ul',null,'recipe-parts');
     const {needs,unknown}=recipeNeeds(r);
     for(const [id,q] of needs) {
-        const i=state.items.find(x=>x.id===id);list.append(el('li',amount(q,i)+' de '+i.name));
+        const i=state.items.find(x=>x.id===id);list.append(el('li',recipeAmount(r,i,q)+' de '+i.name));
     }
     const lacking=state.items.filter(i=>i.stock<(needs.get(i.id)||0));
     if(unknown.size){status('Completa las cantidades pendientes antes de hacer el plato.');openRecipe(r);return;}

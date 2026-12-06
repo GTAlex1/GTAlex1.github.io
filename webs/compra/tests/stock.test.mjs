@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {empty, shopping, cook, receive, importLegacy, parseState} from '../stock.js';
-import {addStarter,recipes} from '../recipes.js';
+import {empty, shopping, cook, receive, importLegacy, parseState, compatibleUnits, convertQty, amount, recipeAmount} from '../stock.js';
+import {addStarter,recipes,preparationFor} from '../recipes.js';
 let next=0;
 const uid=()=> 'i-'+(++next);
 const setup=()=>{const s=empty();addStarter(s,recipes[0],uid);return s;};
@@ -63,4 +63,46 @@ test('starter avoids silently mixing units with existing ingredients',()=>{
     addStarter(s,recipes[0],uid);
     const garlic=find(s,'Ajo');assert.equal(garlic.stock,10);
     assert.deepEqual(s.recipes[0].lines.find(l=>l.id===garlic.id),{id:garlic.id,q:0,estimated:true});
+});
+
+test('groups compatible measures without guessing density or the size of pieces',()=>{
+    assert.equal(convertQty(1.5,'cucharada','ml'),22.5);
+    assert.equal(convertQty(2,'cucharadita','ml'),10);
+    assert.equal(convertQty(.5,'taza','ml'),125);
+    assert.equal(convertQty(.25,'kg','g'),250);
+    assert.equal(convertQty(2,'cucharada','g'),null);
+    assert.equal(convertQty(2,'loncha','g'),null);
+    assert.deepEqual(compatibleUnits('pizca'),['pizca']);
+    assert.equal(amount(.5,{unit:'loncha'}),'0,5 lonchas');
+});
+test('retains the recipe measure while aggregating, shopping and cooking in the pantry unit',()=>{
+    const s=empty();
+    s.items.push({id:'salsa',name:'Salsa',t:0,unit:'ml',stock:20,pack:100,packLabel:'bote'});
+    const line={id:'salsa',q:22.5,estimated:false,measure:{unit:'cucharada',q:1.5}};
+    const r={id:'test',name:'Plato',category:'',steps:'',lines:[line]};
+    s.recipes.push(r);s.plan.test=2;
+    assert.deepEqual(parseState(JSON.stringify(s)),s);
+    assert.equal(recipeAmount(r,s.items[0],45,2),'3 cucharadas');
+    assert.equal(shopping(s)[0].missing,25);
+    receive(s,new Map([['salsa',100]]));
+    cook(s,'test');
+    assert.equal(s.items[0].stock,97.5);
+    line.measure.q=3;
+    assert.throws(()=>parseState(JSON.stringify(s)),/Copia no válida/);
+});
+test('new informal and packaging units remain valid alongside old backups',()=>{
+    const s=setup();
+    s.items.push({id:'pan',name:'Pan',t:0,unit:'rebanada',stock:2,pack:12,packLabel:'paquete'});
+    s.items.push({id:'sal',name:'Sal',t:0,unit:'pizca',stock:10,pack:0,packLabel:''});
+    assert.deepEqual(parseState(JSON.stringify(s)),s);
+    assert.equal(amount(2,s.items.at(-2)),'2 rebanadas');
+});
+
+test('formats only the matching original starter preparation and preserves edited text',()=>{
+    const old='Reparte el jamón y la mozzarella en una mitad de cada tortilla. Dobla y dora en la sartén unos 2 minutos por lado hasta que se funda el queso. Puedes omitir el jamón si editas los ingredientes. Cantidades orientativas.';
+    assert.match(preparationFor({id:'quesadillas',steps:old}),/^#### Paso a paso\n\n1\. \*\*Rellena/);
+    const personal='Mi versión: primero tostar la tortilla.';
+    assert.equal(preparationFor({id:'quesadillas',steps:personal}),personal);
+    assert.equal(preparationFor({id:'receta-personal',steps:old}),old);
+    assert.ok(recipes.every(r=>r.steps.includes('1. **')));
 });
