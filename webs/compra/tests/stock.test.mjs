@@ -106,3 +106,25 @@ test('formats only the matching original starter preparation and preserves edite
     assert.equal(preparationFor({id:'receta-personal',steps:old}),old);
     assert.ok(recipes.every(r=>r.steps.includes('1. **')));
 });
+
+test('plans, buys and cooks half a batch without changing the saved recipe',()=>{
+    const s=empty();
+    s.items.push({id:'pollo',name:'Pollo',t:1,unit:'g',stock:60,pack:200,packLabel:'bandeja'});
+    s.recipes.push({id:'cena',name:'Cena',category:'',steps:'',lines:[{id:'pollo',q:200,estimated:false}]});
+    s.plan.cena=.5;
+    assert.deepEqual(parseState(JSON.stringify(s)),s);
+    assert.deepEqual(shopping(s).map(r=>[r.need,r.missing,r.buy]),[[100,40,200]]);
+    const before=JSON.stringify(s);
+    assert.throws(()=>cook(s,'cena',.5),/Falta/);
+    assert.throws(()=>cook(s,'cena',.25),/Elige media tanda/);
+    assert.equal(JSON.stringify(s),before);
+    receive(s,new Map([['pollo',200]]));
+    cook(s,'cena',.5);
+    assert.equal(s.items[0].stock,160);
+    assert.equal(s.plan.cena,undefined);
+    assert.equal(s.recipes[0].lines[0].q,200);
+    s.plan.cena=1.5;
+    cook(s,'cena',.5);
+    assert.equal(s.plan.cena,1);
+    s.plan.cena=.75;assert.throws(()=>parseState(JSON.stringify(s)),/Copia no válida/);
+});

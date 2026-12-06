@@ -1,5 +1,5 @@
-import { empty, parseState, qty, amount, displayQty, keyName, unitGroups, unitLabel, compatibleUnits, convertQty, recipeAmount, recipeNeeds, shopping, cook, receive, itemFor, importLegacy } from './stock.js?v=2';
-import { recipes, ingredients, ensureStarterItem, addStarter, preparationFor } from './recipes.js?v=2';
+import { empty, parseState, qty, amount, displayQty, keyName, unitGroups, unitLabel, compatibleUnits, convertQty, recipeAmount, recipeNeeds, shopping, cook, receive, itemFor, importLegacy } from './stock.js?v=3';
+import { recipes, ingredients, ensureStarterItem, addStarter, preparationFor } from './recipes.js?v=3';
 import { catalogo } from './catalogo.js';
 import { connect } from './backend.js';
 import { mountRecipeEditor, renderPreparation } from './editor.js';
@@ -177,6 +177,11 @@ function navigate(id) {
     }
     render();
 }
+function labelTandas(n) {
+    if(n===.5)return '½ tanda';
+    if(n===1)return '1 tanda';
+    return displayQty(n)+' tandas';
+}
 function sortedRecipes() {
     return [...state.recipes].sort((a,b)=>a.name.localeCompare(b.name,'es'));
 }
@@ -198,15 +203,19 @@ function pickerCards() {
     if(!state.recipes.length) list.append(el('p','Aún no tienes recetas. Puedes crear una en Recetario o añadir una base aquí abajo.'));
     for(const r of sortedRecipes()) {
         const row=el('div',null,'picker-row'), count=state.plan[r.id]||0;
-        const add=button(count?'Añadir otra tanda':'Añadir',()=>changePlan(r.id,1));
-        add.dataset.planId=r.id;
+        const actions=el('div',null,'card-actions');
+        const half=button('+ ½ tanda',()=>changePlan(r.id,.5));
+        const add=button('+ 1 tanda',()=>changePlan(r.id,1));
+        half.dataset.planId=r.id+'/.5';add.dataset.planId=r.id+'/1';
+        half.setAttribute('aria-label','Añadir media tanda de '+r.name);
         add.setAttribute('aria-label','Añadir una tanda de '+r.name);
         const info=el('div');
         info.append(el('strong',r.name));
-        if(count)info.append(el('small',count+(count===1?' tanda planificada':' tandas planificadas'),'row-details'));
-        row.append(info,add);
+        if(count)info.append(el('small',labelTandas(count)+(count<=1?' planificada':' planificadas'),'row-details'));
+        actions.append(half,add);
+        row.append(info,actions);
         list.append(row);
-        if(activeId===r.id&&picker.open)add.focus();
+        if(picker.open) [half,add].find(b=>b.dataset.planId===activeId)?.focus();
     }
     const starters=$('starter-cards');starters.replaceChildren();
     for(const r of recipes) if(!state.recipes.some(d=>d.id===r.id||keyName(d.name)===keyName(r.name))) {
@@ -237,13 +246,13 @@ function renderRecipePage() {
     for(const id of unknown) list.append(el('li',items.get(id).name+' · sin cantidad','stock-alert'));
     const actions=el('div',null,'card-actions');
     const plan=state.plan[r.id]||0;
-    actions.append(button('Editar receta',()=>openRecipe(r)),button('Planificar',()=>changePlan(r.id,1)),
+    actions.append(button('Editar receta',()=>openRecipe(r)),button('Planificar 1 tanda',()=>changePlan(r.id,1)),button('Planificar ½ tanda',()=>changePlan(r.id,.5)),
         button('Hacer plato',()=>openCook(r),'primary'));
     const doc=el('div',null,'recipe-doc');
     if(r.steps) renderPreparation(doc,preparationFor(r));
     else doc.append(el('p','Todavía no has escrito los pasos.'));
     if(r.category)card.append(el('p',r.category,'recipe-kind'));
-    if(plan)card.append(el('p',plan+(plan===1?' tanda en Comidas':' tandas en Comidas'),'row-details'));
+    if(plan)card.append(el('p',labelTandas(plan)+' en Comidas','row-details'));
     card.append(actions,el('h3','Ingredientes para una tanda'),
         r.lines.length?list:el('p','Vincula productos de la despensa desde Editar receta para calcular la compra.'),
         el('h3','Preparación'),doc);
@@ -284,10 +293,10 @@ function weekCards() {
         const card=el('article',null,'week-card panel');
         const row=el('div',null,'section-head');
         const controls=el('div',null,'serving-controls');
-        const minus=button('−',()=>changePlan(r.id,-1)),plus=button('+',()=>changePlan(r.id,1));
-        minus.setAttribute('aria-label','Quitar una tanda de '+r.name);
-        plus.setAttribute('aria-label','Añadir una tanda de '+r.name);
-        controls.append(minus,el('span',times+(times===1?' tanda':' tandas')),plus);
+        const minus=button('−½',()=>changePlan(r.id,-.5)),plus=button('+½',()=>changePlan(r.id,.5));
+        minus.setAttribute('aria-label','Quitar media tanda de '+r.name);
+        plus.setAttribute('aria-label','Añadir media tanda de '+r.name);
+        controls.append(minus,el('span',labelTandas(times)),plus);
         row.append(el('h3',r.name),controls);
         card.append(row);
         const {needs,unknown}=recipeNeeds(r,times);
@@ -480,21 +489,33 @@ function openRecipe(r) {
 }
 function openCook(r) {
     if(!r.lines.length){status('Vincula al menos un ingrediente para descontar existencias.');return;}
-    const list=el('ul',null,'recipe-parts');
-    const {needs,unknown}=recipeNeeds(r);
-    for(const [id,q] of needs) {
-        const i=state.items.find(x=>x.id===id);list.append(el('li',recipeAmount(r,i,q)+' de '+i.name));
-    }
-    const lacking=state.items.filter(i=>i.stock<(needs.get(i.id)||0));
-    if(unknown.size){status('Completa las cantidades pendientes antes de hacer el plato.');openRecipe(r);return;}
-    if(lacking.length){status('Falta en despensa: '+lacking.map(i=>amount(qty(needs.get(i.id)-i.stock),i)+' de '+i.name).join(', ')+'. Puedes planificar el plato para llevar los faltantes a compra.');return;}
-    openEditor('Hacer plato · '+r.name,[el('p','Se descontará una tanda de la despensa. Si estaba en el plan, se quitará una tanda.'),list],()=>{
+    if(recipeNeeds(r).unknown.size){status('Completa las cantidades pendientes antes de hacer el plato.');openRecipe(r);return;}
+    const size=dropdown([['½ tanda (media receta)',.5],['1 tanda (receta entera)',1]],state.plan[r.id]===.5 ? .5 : 1);
+    size.setAttribute('aria-label','Cuánto vas a cocinar');
+    const list=el('ul',null,'recipe-parts'), warning=el('p',null,'stock-alert');
+    warning.setAttribute('role','status');
+    const items=new Map(state.items.map(i=>[i.id,i]));
+    const preview=()=>{
+        const times=Number(size.value), {needs}=recipeNeeds(r,times), missing=[];
+        list.replaceChildren();
+        for(const [id,q] of needs) {
+            const item=items.get(id);
+            list.append(el('li',recipeAmount(r,item,q,times)+' de '+item.name));
+            if(item.stock<q)missing.push(amount(qty(q-item.stock),item)+' de '+item.name);
+        }
+        warning.textContent=missing.length?'Falta en despensa: '+missing.join(', ')+'.':'';
+        $('edit-message').textContent='';
+    };
+    openEditor('Hacer plato · '+r.name,[block('Cuánto vas a cocinar',size),el('p','Se descontará de la despensa y, si estaba en Comidas, también del plan.'),list,warning],()=>{
+        const times=Number(size.value);
         return transact(s=>{
             const current=s.recipes.find(d=>d.id===r.id);
             if(!current||JSON.stringify(current.lines)!==JSON.stringify(r.lines))throw Error('La receta ha cambiado. Revisa los ingredientes otra vez.');
-            cook(s,r.id);
+            cook(s,r.id,times);
         },'Plato hecho. Existencias actualizadas.');
     },'Confirmar y descontar');
+    size.addEventListener('change',preview);
+    preview();
 }
 $('edit-form').addEventListener('submit',async e=>{
     e.preventDefault();

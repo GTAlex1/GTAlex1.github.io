@@ -62,7 +62,7 @@ export function parseState(raw) {
             return !obj(m)||l.estimated||!valid(m.q)||!m.q||!units.includes(m.unit)||
                 !l.q||convertQty(m.q,m.unit,item.unit)!==l.q;
         })) ||
-        Object.entries(s.plan).some(([id,n])=>!recipes.has(id)||!Number.isInteger(n)||n<1||n>99) ||
+        Object.entries(s.plan).some(([id,n])=>!recipes.has(id)||!Number.isInteger(n*2)||n<.5||n>99) ||
         Object.entries(s.manual).some(([id,n])=>!ids.has(id)||!valid(n)||!n)) throw Error('Copia no válida.');
     return s;
 }
@@ -92,17 +92,19 @@ export function shopping(state) {
             : [];
     }).sort((a,b)=>a.item.t-b.item.t || a.item.name.localeCompare(b.item.name,'es'));
 }
-export function cook(state, id) {
+export function cook(state, id, times=1) {
+    if(times!==.5&&times!==1)throw Error('Elige media tanda o una tanda.');
     const r = state.recipes.find(r=>r.id===id);
     if (!r) throw Error('No se encuentra el plato.');
     if (!r.lines.length) throw Error('Vincula al menos un ingrediente para descontar existencias.');
-    const {needs,unknown} = recipeNeeds(r);
+    const {needs,unknown} = recipeNeeds(r,times);
     if (unknown.size) throw Error('Completa las cantidades pendientes en la receta.');
     const lacking = state.items.filter(i=>i.stock < (needs.get(i.id)||0));
     if (lacking.length) throw Error('Falta en despensa: '+lacking.map(i=>amount(qty(needs.get(i.id)-i.stock),i)+' de '+i.name).join(', ')+'.');
     for (const i of state.items) if (needs.has(i.id)) i.stock=qty(i.stock-needs.get(i.id));
-    if (state.plan[id]===1) delete state.plan[id];
-    else if (state.plan[id]>1) state.plan[id]--;
+    const remaining = (state.plan[id] || 0) - times;
+    if (remaining > 0) state.plan[id] = remaining;
+    else delete state.plan[id];
 }
 export function receive(state, selected) {
     const rows = new Map(shopping(state).map(row=>[row.item.id,row]));

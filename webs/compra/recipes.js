@@ -1,4 +1,4 @@
-import { keyName, itemFor, convertQty } from './stock.js?v=2';
+import { keyName, itemFor, convertQty } from './stock.js?v=3';
 
 export const ingredients = {
     arroz: ['Arroz cocido para microondas','g',0,167,'bolsita'],
