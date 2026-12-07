@@ -236,7 +236,8 @@
           search.value = normalize(search.value).trim() === normalize(value) ? '' : value;
           syncSearchUrl('pushState');
           filter();
-          if (!chip.offsetParent) search.focus();
+          const category = chip.closest('details.category');
+          if (!chip.offsetParent || (category && !category.open)) search.focus();
         });
         tagButtons.push({chip, value: normalize(value)});
         return chip;
