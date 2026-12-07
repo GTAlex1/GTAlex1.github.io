@@ -231,6 +231,28 @@ function openRecipePage(id) {
     renderRecipePage();
     if(!reader.open)reader.showModal();
 }
+function downloadRecipe(r, items, needs, unknown) {
+    const literal = text => String(text).replace(/\s+/g,' ').trim().replace(/[\\\x60*_[\]{}()#+.!<>~&]/g,match=>'\\'+match);
+    const ingredients = [];
+    for(const [id,q] of needs) {
+        const item=items.get(id);
+        ingredients.push('- '+literal(item.name)+' · '+literal(recipeAmount(r,item,q)));
+    }
+    for(const id of unknown) ingredients.push('- '+literal(items.get(id).name)+' · sin cantidad');
+    const times=[];
+    if(r.activeMinutes!==undefined) times.push('- Manos a la obra: '+r.activeMinutes+' min');
+    if(r.totalMinutes!==undefined) times.push('- Tiempo total: '+r.totalMinutes+' min');
+    // Keep the recipe's Markdown. Like the preview, don't treat raw HTML as markup.
+    const steps=preparationFor(r).trim().replace(/(\x60{3,}[\s\S]*?\x60{3,}|\x60[^\x60\n]*\x60)|\\[<[]|[<[]/g,match=>
+        match==='<'||match==='['?'\\'+match:match);
+    const raw=['# '+literal(r.name||'Receta'),
+        times.length?'## Tiempos\n\n'+times.join('\n'):'',
+        '## Ingredientes para una tanda\n\n'+(ingredients.join('\n')||'Sin ingredientes registrados.'),
+        '## Preparación\n\n'+(steps||'Sin pasos registrados.')].filter(Boolean).join('\n\n')+'\n';
+    const slug=r.name.normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase()
+        .replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,70).replace(/-$/,'');
+    saveDownload(raw,'receta-'+(slug||'sin-nombre')+'.md','text/markdown;charset=utf-8');
+}
 function renderRecipePage() {
     const node=$('recipe-detail'), r=state.recipes.find(item=>item.id===detailId);
     if(!r) { if(reader.open)reader.close(); return; }
@@ -248,6 +270,7 @@ function renderRecipePage() {
     const plan=state.plan[r.id]||0;
     actions.append(button('Editar receta',()=>openRecipe(r)),button('Planificar 1 tanda',()=>changePlan(r.id,1)),button('Planificar ½ tanda',()=>changePlan(r.id,.5)),
         button('Hacer plato',()=>openCook(r),'primary'));
+    actions.append(button('Descargar receta (.md)',()=>downloadRecipe(r,items,needs,unknown)));
     const doc=el('div',null,'recipe-doc');
     if(r.steps) renderPreparation(doc,preparationFor(r));
     else doc.append(el('p','Todavía no has escrito los pasos.'));
@@ -569,10 +592,16 @@ $('receive').addEventListener('click',async()=>{
         selected.clear();marketCards();
     }catch(error){selected.clear();status(error.message);marketCards();}
 });
-function download(raw) {
-    const url=URL.createObjectURL(new Blob([raw],{type:'application/json'}));
-    const a=el('a');a.href=url;a.download='asistente-de-compras-copia.json';a.click();
+function saveDownload(raw, name, type) {
+    const url=URL.createObjectURL(new Blob([raw],{type}));
+    const a=el('a');a.href=url;a.download=name;
+    document.body.append(a);
+    a.click();
+    a.remove();
     setTimeout(()=>URL.revokeObjectURL(url),2000);
+}
+function download(raw) {
+    saveDownload(raw,'asistente-de-compras-copia.json','application/json');
 }
 $('export-data').addEventListener('click',()=>{
     if(!storageReady){status('No se puede leer una copia válida.');return;}
