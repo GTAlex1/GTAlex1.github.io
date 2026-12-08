@@ -23,7 +23,10 @@ const dialog = $('edit-dialog'), reader = $('recipe-dialog'), picker = $('meal-p
 const nav = [...document.querySelectorAll('[data-view]')];
 const selected = new Map();
 const prefix = 'compra:cocina:v1:';
+let cookUndo = null;
 let account, backend, state = empty(), view='week', editAction, editEpoch=0, storageReady=false, revision=0, unsubscribe, writing=false, detailId=null, authMode='login', modalRevision=0;
+const cookNotice = 'Plato hecho. Existencias actualizadas.';
+const undoButtons = ['status','reader-message','picker-message'].map(id=>$(id+'-undo'));
 const cloudError = 'No se pudo conectar con tus datos de la cuenta. Vuelve a conectar para comprobar si se guardó el cambio.';
 const signupNotice = 'Si se puede crear tu cuenta con ese correo, recibirás un mensaje de verificación. Si ya tienes cuenta, usa el método con el que entras normalmente.';
 
@@ -44,6 +47,27 @@ const status = message => {
     if(reader.open)$('reader-message').textContent=message;
     if(picker.open)$('picker-message').textContent=message;
 };
+function setCookUndo(entry) {
+    cookUndo=entry;
+    for(const b of undoButtons)b.hidden=!entry;
+}
+async function undoCook() {
+    const entry=cookUndo;
+    if(!entry||writing)return;
+    if(entry.epoch!==editEpoch||entry.revision!==revision) {
+        setCookUndo(null);
+        return;
+    }
+    await transact(s=>{
+        for(const item of s.items)if(entry.stocks.has(item.id))item.stock=entry.stocks.get(item.id);
+        if(entry.plan===undefined)delete s.plan[entry.recipeId];
+        else s.plan[entry.recipeId]=entry.plan;
+    },'Plato deshecho. Despensa y plan restaurados.');
+}
+for(const b of undoButtons)b.addEventListener('click',async()=>{
+    try { await undoCook(); }
+    catch(error) { status(error.message); }
+});
 const block = (name, field) => {
     const label=el('label',name);
     label.append(field);
@@ -70,9 +94,10 @@ function updateSnapshot(snapshot) {
     if(snapshot.revision<revision || (storageReady && snapshot.revision===revision)) return;
     state=stateFrom(snapshot.raw);
     revision=snapshot.revision;
+    if(cookUndo&&cookUndo.revision!==revision)setCookUndo(null);
     render();
 }
-async function transact(fn,message) {
+async function transact(fn,message,afterCommit) {
     if(!storageReady||!account) throw Error(cloudError);
     if(writing) throw Error('Espera a que termine el cambio anterior.');
     const epoch=editEpoch, user=account, expected=revision, current=structuredClone(state);
@@ -85,6 +110,7 @@ async function transact(fn,message) {
         const updated=await backend.commitWorkspace(user,expected,raw);
         if(epoch!==editEpoch) return;
         updateSnapshot({revision:updated,raw});
+        if(revision===updated) afterCommit?.(result,updated,epoch);
         if(message) status(typeof message==='function'?message(result):message);
         return result;
     } catch (error) {
@@ -137,6 +163,7 @@ function accountButtons() {
 }
 function openWorkspace(user) {
     editEpoch++;
+    setCookUndo(null);
     dialog.close();
     reader.close();
     picker.close();
@@ -229,7 +256,7 @@ function openRecipePage(id) {
     if(view!=='plates')navigate('plates');
     if(!reader.open||detailId!==id)ingredientChecklist=null;
     detailId=id;
-    $('reader-message').textContent='';
+    $('reader-message').textContent=cookUndo ? cookNotice : '';
     renderRecipePage();
     if(!reader.open)reader.showModal();
 }
@@ -595,8 +622,15 @@ function openCook(r) {
         return transact(s=>{
             const current=s.recipes.find(d=>d.id===r.id);
             if(!current||JSON.stringify(current.lines)!==JSON.stringify(r.lines))throw Error('La receta ha cambiado. Revisa los ingredientes otra vez.');
+            const {needs}=recipeNeeds(current,times);
+            const stocks=new Map(s.items.filter(item=>needs.has(item.id)).map(item=>[item.id,item.stock]));
+            const plan=s.plan[r.id];
             cook(s,r.id,times);
-        },'Plato hecho. Existencias actualizadas.');
+            return {recipeId:r.id,stocks,plan};
+        },null,(details,committedRevision,epoch)=>{
+            status(cookNotice);
+            setCookUndo({...details,revision:committedRevision,epoch});
+        });
     },'Confirmar y descontar');
     size.addEventListener('change',preview);
     preview();
@@ -739,7 +773,7 @@ $('link-google').addEventListener('click',()=>void googleLogin(true));
 $('add-password').addEventListener('click',()=>openAuth('add-password'));
 $('retry-cloud').addEventListener('click',()=>void refreshWorkspace());
 $('choose-meals').addEventListener('click',()=>{
-    $('picker-message').textContent='';
+    $('picker-message').textContent=cookUndo ? cookNotice : '';
     pickerCards();
     picker.showModal();
 });

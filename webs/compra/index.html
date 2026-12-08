@@ -8,8 +8,8 @@
 <title>Asistente de compras · Recetas, despensa y compra</title>
 <link rel="icon" href="./favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="./styles.css?v=2">
-<link rel="stylesheet" href="./cocina.css?v=5">
-<script type="module" src="./cocina.js?v=9"></script>
+<link rel="stylesheet" href="./cocina.css?v=6">
+<script type="module" src="./cocina.js?v=10"></script>
 </head>
 <body>
 <header class="top shell">
@@ -30,7 +30,10 @@
 <button type="button" data-view="pantry">🥫 Despensa</button>
 <button type="button" data-view="plates">📖 Recetario</button>
 </nav>
+<div class="cook-feedback">
 <p id="status" class="status" role="status"></p>
+<button type="button" class="cook-undo" id="status-undo" hidden>Deshacer</button>
+</div>
 <button type="button" id="retry-cloud" hidden>Volver a conectar</button>
 <div id="workspace-view" hidden inert>
 <section id="plates" hidden>
@@ -76,13 +79,19 @@
 </dialog>
 <dialog id="meal-picker" class="kitchen-dialog" aria-labelledby="meal-picker-title">
 <div class="section-head"><h2 id="meal-picker-title">Elegir recetas para la semana</h2><button type="button" id="close-picker" aria-label="Cerrar selección" autofocus>×</button></div>
+<div class="cook-feedback">
 <p id="picker-message" class="dialog-status" role="status"></p>
+<button type="button" class="cook-undo" id="picker-message-undo" hidden>Deshacer</button>
+</div>
 <div id="picker-list" class="picker-list"></div>
 <details class="panel" id="starter-panel"><summary>Más ideas para el recetario</summary><p>Recetas base editables con cantidades orientativas.</p><div id="starter-cards" class="card-actions"></div></details>
 </dialog>
 <dialog id="recipe-dialog" class="kitchen-dialog" aria-labelledby="recipe-heading">
 <div class="section-head"><h2 id="recipe-heading"></h2><button type="button" id="close-recipe" aria-label="Cerrar receta" autofocus>×</button></div>
+<div class="cook-feedback">
 <p id="reader-message" class="dialog-status" role="status"></p>
+<button type="button" class="cook-undo" id="reader-message-undo" hidden>Deshacer</button>
+</div>
 <div id="recipe-detail"></div>
 </dialog>
 <dialog id="edit-dialog" aria-labelledby="edit-title">

@@ -93,6 +93,8 @@ textarea { width:100%; min-height:8rem; color:inherit; background:#172019; borde
 #meal-picker { width: min(94vw, 38rem); }
 .dialog-status { color: var(--accent); }
 .dialog-status:empty { display: none; }
+.cook-feedback { display:flex; flex-wrap:wrap; align-items:center; column-gap:.65rem; }
+.cook-feedback .cook-undo { min-height:2.75rem; }
 .picker-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; padding: .7rem; border: 1px solid var(--line); border-radius: .7rem; }
 #recipe-dialog .recipe-doc { overflow-wrap: anywhere; }
 

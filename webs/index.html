@@ -314,7 +314,7 @@
           total += matches;
         });
         status.textContent = total === 0 ? 'No se encontraron webs.' :
-          total === 1 ? '1 web encontrada.' : total + ' webs encontradas.';
+          total === 1 ? '1 web encontrada. Pulsa Enter para abrirla.' : total + ' webs encontradas.';
       }
 
       function inputSearch() {
@@ -326,7 +326,18 @@
       search.addEventListener('search', inputSearch);
       search.addEventListener('blur', () => { editingQuery = false; });
       search.addEventListener('keydown', event => {
-        if (event.key === 'Enter') editingQuery = false;
+        if (event.isComposing || event.keyCode === 229) return;
+        if (event.key === 'Enter') {
+          editingQuery = false;
+          if (!getTerms().length || event.repeat) return;
+          const matches = categories.flatMap(({section,rows}) =>
+            section.hidden || !section.open ? [] : rows.filter(({row}) => !row.hidden));
+          if (matches.length === 1) {
+            event.preventDefault();
+            matches[0].row.querySelector('a.card').click();
+          }
+          return;
+        }
         if (event.key !== 'Escape' || !search.value) return;
         event.preventDefault();
         editingQuery = false;
