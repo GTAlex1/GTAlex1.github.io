@@ -223,9 +223,11 @@ function pickerCards() {
     }
     $('starter-panel').hidden=!starters.children.length;
 }
+let ingredientChecklist = null;
 function openRecipePage(id) {
     if(!state.recipes.some(item=>item.id===id))return;
     if(view!=='plates')navigate('plates');
+    if(!reader.open||detailId!==id)ingredientChecklist=null;
     detailId=id;
     $('reader-message').textContent='';
     renderRecipePage();
@@ -261,11 +263,52 @@ function renderRecipePage() {
     const list=el('ul',null,'recipe-parts');
     const {needs,unknown}=recipeNeeds(r);
     const items=new Map(state.items.map(i=>[i.id,i]));
-    for(const [id,q] of needs) {
-        const item=items.get(id);
-        list.append(el('li',recipeAmount(r,item,q)+' · '+item.name+(item.stock<q?' (falta en despensa)':'')));
+    const ingredientRows=[...needs].map(([id,q])=>{
+        const item=items.get(id), amountText=recipeAmount(r,item,q);
+        return {key:JSON.stringify([id,amountText]),text:amountText+' · '+item.name+(item.stock<q?' (falta en despensa)':'')};
+    });
+    for(const id of unknown) ingredientRows.push({key:JSON.stringify([id,null]),text:items.get(id).name+' · sin cantidad',unknown:true});
+    const note=el('p',null,'row-details');
+    const prepStatus=el('span');
+    prepStatus.setAttribute('role','status');
+    note.append(prepStatus,' · Marcar aquí no cambia tu despensa.');
+    const prepare=button('Preparar ingredientes',()=>{
+        ingredientChecklist=ingredientChecklist?null:new Set();
+        renderIngredients();
+    });
+    prepare.setAttribute('aria-controls','recipe-ingredients');
+    list.id='recipe-ingredients';
+    function updateReadyCount(){
+        const count=ingredientRows.filter(row=>ingredientChecklist.has(row.key)).length;
+        prepStatus.textContent=count+' de '+ingredientRows.length+' preparados';
     }
-    for(const id of unknown) list.append(el('li',items.get(id).name+' · sin cantidad','stock-alert'));
+    function renderIngredients(){
+        const enabled=ingredientChecklist!==null;
+        note.hidden=!enabled;
+        prepare.textContent=enabled?'Salir de preparación':'Preparar ingredientes';
+        prepare.setAttribute('aria-pressed',String(enabled));
+        list.classList.toggle('recipe-checklist',enabled);
+        list.replaceChildren(...ingredientRows.map(row=>{
+            const li=el('li',null,row.unknown?'stock-alert':undefined);
+            if(!enabled)li.textContent=row.text;
+            else {
+                const label=el('label'), check=el('input');
+                check.type='checkbox';
+                check.checked=ingredientChecklist.has(row.key);
+                check.addEventListener('change',()=>{
+                    if(!ingredientChecklist)return;
+                    if(check.checked)ingredientChecklist.add(row.key);
+                    else ingredientChecklist.delete(row.key);
+                    updateReadyCount();
+                });
+                label.append(check,el('span',row.text));
+                li.append(label);
+            }
+            return li;
+        }));
+        if(enabled)updateReadyCount();
+    }
+    renderIngredients();
     const actions=el('div',null,'card-actions');
     const plan=state.plan[r.id]||0;
     actions.append(button('Editar receta',()=>openRecipe(r)),button('Planificar 1 tanda',()=>changePlan(r.id,1)),button('Planificar ½ tanda',()=>changePlan(r.id,.5)),
@@ -280,9 +323,10 @@ function renderRecipePage() {
     if(r.totalMinutes!==undefined)times.push(r.totalMinutes+' min en total');
     if(times.length)card.append(el('p',times.join(' · '),'row-details'));
     if(plan)card.append(el('p',labelTandas(plan)+' en Comidas','row-details'));
-    card.append(actions,el('h3','Ingredientes para una tanda'),
-        r.lines.length?list:el('p','Vincula productos de la despensa desde Editar receta para calcular la compra.'),
-        el('h3','Preparación'),doc);
+    card.append(actions,el('h3','Ingredientes para una tanda'));
+    if(ingredientRows.length)card.append(prepare,note,list);
+    else card.append(el('p','Vincula productos de la despensa desde Editar receta para calcular la compra.'));
+    card.append(el('h3','Preparación'),doc);
     node.replaceChildren(card);
 }
 function pantryCards() {
@@ -705,6 +749,7 @@ reader.addEventListener('close',()=>{
     if(reader.open)return;
     const id=detailId;
     detailId=null;
+    ingredientChecklist=null;
     if(view==='plates'&&id&&storageReady&&!dialog.open) {
         [...$('recipe-cards').querySelectorAll('button')].find(btn=>btn.dataset.recipeId===id)?.focus();
     }

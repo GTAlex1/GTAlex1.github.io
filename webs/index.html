@@ -224,8 +224,12 @@
         filter();
       }
       const tagButtons = [];
+      const selectedExtra = new Map();
+      const tagBar = document.querySelector('#web-tag-filters');
+      const getTerms = () => search.value.trim().split(/\s+/).filter(Boolean);
+      const isPressed = chip => chip.getAttribute('aria-pressed') === 'true';
       const activeTags = new Set(categories.flatMap(({rows}) => rows.flatMap(({tags}) => tags)));
-      function tagButton(label) {
+      function tagButton(label, extra = false) {
         const value = label ? '#' + label : '';
         const chip = document.createElement('button');
         chip.className = 'web-tag';
@@ -233,31 +237,56 @@
         chip.textContent = value || 'Todas';
         chip.addEventListener('click', () => {
           editingQuery = false;
-          search.value = normalize(search.value).trim() === normalize(value) ? '' : value;
+          if (!label) search.value = '';
+          else if (isPressed(chip)) {
+            search.value = getTerms().filter(term => normalize(term) !== normalize(value)).join(' ');
+          } else {
+            search.value = [search.value.trimEnd(), value].filter(Boolean).join(' ');
+          }
           syncSearchUrl('pushState');
           filter();
           const category = chip.closest('details.category');
           if (!chip.offsetParent || (category && !category.open)) search.focus();
         });
-        tagButtons.push({chip, value: normalize(value)});
+        if (!extra) tagButtons.push({chip, value: normalize(value)});
         return chip;
       }
-      const quickTags = ['guías', 'teams', 'estudio', 'herramientas'];
-      document.querySelector('#web-tag-filters').append(tagButton(''),
-        ...quickTags.filter(tag => activeTags.has(normalize(tag))).map(tagButton));
+      const quickTags = ['guías', 'teams', 'estudio', 'herramientas']
+        .filter(tag => activeTags.has(normalize(tag)));
+      const quickValues = new Set(quickTags.map(tag => '#' + normalize(tag)));
+      tagBar.append(tagButton(''), ...quickTags.map(tag => tagButton(tag)));
       categories.forEach(({rows}) => rows.forEach(({row, labels}) => {
         if (!labels.length) return;
         const chips = document.createElement('div');
         chips.className = 'web-tags';
-        chips.append(...labels.map(tagButton));
+        chips.append(...labels.map(tag => tagButton(tag)));
         row.classList.add('has-tags');
         row.append(chips);
       }));
 
       function filter() {
-        const query = normalize(search.value).trim();
-        tagButtons.forEach(({chip, value}) => chip.setAttribute('aria-pressed', String(query === value)));
-        if (!query) {
+        const rawTerms = getTerms();
+        const terms = rawTerms.map(normalize);
+        const chosen = new Map(terms.flatMap((term, i) =>
+          term.startsWith('#') && term.length > 1 ? [[term, rawTerms[i].slice(1)]] : []));
+        tagButtons.forEach(({chip, value}) => chip.setAttribute('aria-pressed', String(value ? chosen.has(value) : !terms.length)));
+        for (const [value, chip] of selectedExtra) {
+          if (!chosen.has(value)) {
+            const focused = document.activeElement === chip;
+            chip.remove();
+            selectedExtra.delete(value);
+            if (focused) search.focus();
+          }
+        }
+        for (const [value, label] of chosen) {
+          if (!quickValues.has(value) && !selectedExtra.has(value)) {
+            const chip = tagButton(label, true);
+            chip.setAttribute('aria-pressed', 'true');
+            selectedExtra.set(value, chip);
+            tagBar.append(chip);
+          }
+        }
+        if (!terms.length) {
           if (previousOpen) {
             categories.forEach(({section, rows}, index) => {
               section.hidden = false;
@@ -271,7 +300,6 @@
         }
 
         if (!previousOpen) previousOpen = categories.map(({section}) => section.open);
-        const terms = query.split(/\s+/);
         let total = 0;
         categories.forEach(({section, rows}) => {
           let matches = 0;
