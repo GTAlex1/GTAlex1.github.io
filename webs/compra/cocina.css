@@ -83,6 +83,11 @@ textarea { width:100%; min-height:8rem; color:inherit; background:#172019; borde
 #market-title:focus { outline-offset: .3rem; }
 
 /* Un índice de nombres, con la receta en un diálogo */
+.recipe-filter { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .5rem .75rem; }
+.recipe-filter .filter-label { flex: 1 1 14rem; min-width: 0; max-width: 24rem; margin: 0; font-size: .88rem; font-weight: 720; }
+.recipe-filter input { min-width: 0; }
+.recipe-search-status { margin-block: .55rem 0; }
+.recipe-search-status:empty { margin: 0; }
 .recipe-list, .picker-list { display: grid; gap: .55rem; }
 .recipe-list { grid-template-columns: repeat(auto-fit,minmax(min(100%,19rem),1fr)); margin-block: .85rem 1rem; }
 .recipe-list .recipe-title-button { display: flex; align-items: center; justify-content: space-between; gap: .55rem; width: 100%; min-height: 3.2rem; padding: .8rem 1rem; border: 1px solid var(--line); border-radius: .75rem; background: var(--surface); overflow-wrap: anywhere; font-weight: 720; }

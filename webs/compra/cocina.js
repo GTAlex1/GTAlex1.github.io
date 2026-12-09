@@ -22,6 +22,7 @@ const aisles = ['Pasillo seco','Refrigerados','Congelados'];
 const dialog = $('edit-dialog'), reader = $('recipe-dialog'), picker = $('meal-picker');
 const nav = [...document.querySelectorAll('[data-view]')];
 const selected = new Map();
+const recipeSearch = $('recipe-search'), clearRecipeSearch = $('recipe-search-clear'), recipeSearchStatus = $('recipe-search-status');
 const prefix = 'compra:cocina:v1:';
 let cookUndo = null;
 let account, backend, state = empty(), view='week', editAction, editEpoch=0, storageReady=false, revision=0, unsubscribe, writing=false, detailId=null, authMode='login', modalRevision=0;
@@ -175,6 +176,10 @@ function openWorkspace(user) {
     revision=0;
     account=user;
     selected.clear();
+    recipeSearch.value='';
+    clearRecipeSearch.hidden=true;
+    recipeSearchStatus.textContent='';
+    $('recipe-cards').replaceChildren();
     detailId=null;
     state=empty();
     navigate('week');
@@ -214,9 +219,24 @@ function sortedRecipes() {
 }
 function recipeCards() {
     const cards=$('recipe-cards');
+    const query=keyName(recipeSearch.value);
+    const terms=query ? query.split(' ') : [];
+    const recipeList=sortedRecipes();
+    let matches=recipeList;
+    if(terms.length) {
+        const ingredientsById=new Map(state.items.map(i=>[i.id,keyName(i.name)]));
+        matches=recipeList.filter(r=>{
+            const names=[keyName(r.name),...r.lines.map(line=>ingredientsById.get(line.id)||'')];
+            return terms.every(term=>names.some(name=>name.includes(term)));
+        });
+    }
+    clearRecipeSearch.hidden=!recipeSearch.value;
+    const message=!query ? '' : matches.length===0 ? 'No hay recetas que coincidan.'
+        : matches.length===1 ? '1 receta encontrada.' : matches.length+' recetas encontradas.';
+    if(recipeSearchStatus.textContent!==message)recipeSearchStatus.textContent=message;
     cards.replaceChildren();
-    if(!state.recipes.length) cards.append(el('p','Aquí aparecerán tus recetas.'));
-    for(const r of sortedRecipes()) {
+    if(!state.recipes.length&&!query) cards.append(el('p','Aquí aparecerán tus recetas.'));
+    for(const r of matches) {
         const name=button(r.name,()=>openRecipePage(r.id),'recipe-title-button');
         name.dataset.recipeId=r.id;
         name.setAttribute('aria-haspopup','dialog');
@@ -654,6 +674,13 @@ nav.forEach(n=>n.addEventListener('click',()=>navigate(n.dataset.view)));
 $('new-item').addEventListener('click',()=>openItem());
 $('new-recipe').addEventListener('click',()=>openRecipe());
 $('filter').addEventListener('input',pantryCards);
+recipeSearch.addEventListener('input',e=>{if(!e.isComposing)recipeCards();});
+recipeSearch.addEventListener('compositionend',recipeCards);
+clearRecipeSearch.addEventListener('click',()=>{
+    recipeSearch.value='';
+    recipeSearch.focus();
+    recipeCards();
+});
 $('apply-products').addEventListener('click',async()=>{
     try {
         await transact(s=>{
